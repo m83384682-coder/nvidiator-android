@@ -1,3 +1,8 @@
+> **Work-in-progress branch: NVDroid 1.0 beta (untested on a phone).**
+> This branch holds the unreleased 0.3 / 1.0 work, saved after the development machine's storage outage, plus the fixes made after it came back.
+> Nothing on this branch has been tested on a real phone yet. The released, tested version is 0.2 on the main branch.
+> The app is being renamed NVDroid; the repository and package name (com.irondonkey.nvidiator) stay the same so updates install over 0.2.
+
 <img src="icon-512.png" alt="" width="96" align="right">
 
 # Nvidiator Android
