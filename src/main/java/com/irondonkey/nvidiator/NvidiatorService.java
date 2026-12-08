@@ -394,9 +394,132 @@ public class NvidiatorService extends AccessibilityService {
         if (n == null) return "";
         if (NvdaPy.ready()) {
             String s = NvdaPy.describe(Nodes.toJson(n).toString(), reason);
-            if (s != null) return s;
+            if (s != null) return replaceUnknown(n, s);
         }
         return Nodes.fallbackDescribe(n);
+    }
+
+    private String unknownWord = null;
+
+    /** 1.0: an object with no name and no role of its own was spoken as "unknown". Say the name of
+     *  its window instead (or the app's name), the way NVDA names a window when focus lands on it. */
+    private String replaceUnknown(AccessibilityNodeInfo n, String s) {
+        if (unknownWord == null) {
+            String u = NvdaPy.roleName("UNKNOWN");
+            unknownWord = (u == null || u.isEmpty()) ? "unknown" : u;
+        }
+        if (!s.trim().equalsIgnoreCase(unknownWord)) return s;
+        String t = titleOfWindow(n.getWindowId());
+        return t.isEmpty() ? s : t;
+    }
+
+    private String titleOfWindow(int windowId) {
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getId() != windowId) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                String pkg = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
+                if (SYSTEM_UI.equals(pkg)) { String p = systemPanelName(r); if (!p.isEmpty()) return p; }
+                CharSequence t = Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null;
+                if (t != null && t.length() > 0) return t.toString();
+                if (!pkg.isEmpty()) return appLabel(pkg);
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    // ---- 1.0: "Notification panel" and "Quick settings" instead of "System UI" or "unknown".
+    private static final String SYSTEM_UI = "com.android.systemui";
+    private String lastWindowEventText = "";
+    private long quickSettingsRequestedAt = 0, notificationsRequestedAt = 0;
+
+    private String systemPanelName(AccessibilityNodeInfo root) {
+        String hint = lastWindowEventText.toLowerCase(java.util.Locale.ROOT);
+        long now = SystemClock.uptimeMillis();
+        if (hint.contains("quick settings") || now - quickSettingsRequestedAt < 1500) return getString(R.string.panel_quick_settings);
+        if (hint.contains("notification") || hint.contains("shade") || now - notificationsRequestedAt < 1500) {
+            // Pulled down twice the shade shows the full Quick settings grid with its edit button.
+            if (root != null && hasViewId(root, "qs_edit", "edit_qs", "settings_button_container") && !hasViewId(root, "notification_stack_scroller", "notification_container_parent_stack"))
+                return getString(R.string.panel_quick_settings);
+            return getString(R.string.panel_notifications);
+        }
+        if (root != null) {
+            if (hasViewId(root, "notification_stack_scroller", "notification_panel", "notification_container_parent_stack")) return getString(R.string.panel_notifications);
+            if (hasViewId(root, "quick_settings_panel", "qs_frame", "quick_qs_panel")) return getString(R.string.panel_quick_settings);
+        }
+        return "";
+    }
+
+    private static boolean hasViewId(AccessibilityNodeInfo root, String... ids) {
+        for (String id : ids) {
+            try {
+                List<AccessibilityNodeInfo> l = root.findAccessibilityNodeInfosByViewId(SYSTEM_UI + ":id/" + id);
+                for (AccessibilityNodeInfo x : l) if (x.isVisibleToUser()) return true;
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    // ---- 1.0: NVDA-style dialog announcement: "<title> dialog" then the dialog's text.
+    private static final String[] DIALOG_TITLE_IDS = {"android:id/alertTitle", "android:id/title"};
+    private static final String[] DIALOG_TEXT_IDS = {"android:id/message"};
+
+    /** Returns e.g. "Delete file? dialog, This can't be undone." or null when the window is not a dialog. */
+    private String dialogAnnouncement(AccessibilityNodeInfo root) {
+        if (!looksLikeDialog(root)) return null;
+        String title = textOfFirst(root, DIALOG_TITLE_IDS);
+        if (title.isEmpty() && Build.VERSION.SDK_INT >= 28 && root.getPaneTitle() != null) title = root.getPaneTitle().toString();
+        String message = textOfFirst(root, DIALOG_TEXT_IDS);
+        if (message.isEmpty()) {
+            // NVDA reads a dialog's static text as its description; on Android that is the text that is not a control.
+            StringBuilder sb = new StringBuilder();
+            for (AccessibilityNodeInfo t : Nodes.stops(root)) {
+                if (t.isClickable() || t.isEditable() || t.isCheckable() || t.isFocusable()) continue;
+                String x = Nodes.name(t);
+                if (x.isEmpty() || x.equals(title)) continue;
+                if (sb.length() > 0) sb.append(" ");
+                sb.append(x);
+                if (sb.length() > 400) break;
+            }
+            message = sb.toString();
+        }
+        StringBuilder out = new StringBuilder();
+        if (!title.isEmpty()) out.append(title).append(" ");
+        out.append(m("dialogRole", "dialog"));
+        if (!message.isEmpty()) out.append(", ").append(message);
+        return out.toString();
+    }
+
+    private boolean looksLikeDialog(AccessibilityNodeInfo root) {
+        CharSequence cls = root.getClassName();
+        if (cls != null && cls.toString().contains("Dialog")) return true;
+        if (!textOfFirst(root, DIALOG_TITLE_IDS).isEmpty() && !root.findAccessibilityNodeInfosByViewId("android:id/button1").isEmpty()) return true;
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getId() != root.getWindowId()) continue;
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) return false;
+                android.graphics.Rect b = new android.graphics.Rect();
+                w.getBoundsInScreen(b);
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                // A floating application window well inside the screen on every side is a dialog.
+                int mx = dm.widthPixels / 20, my = dm.heightPixels / 20;
+                return b.width() > 0 && b.left > mx && b.right < dm.widthPixels - mx && b.top > my && b.bottom < dm.heightPixels - my;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private static String textOfFirst(AccessibilityNodeInfo root, String[] ids) {
+        for (String id : ids) {
+            try {
+                for (AccessibilityNodeInfo x : root.findAccessibilityNodeInfosByViewId(id)) {
+                    if (!x.isVisibleToUser()) continue;
+                    String t = Nodes.name(x);
+                    if (!t.isEmpty()) return t;
+                }
+            } catch (Exception ignored) {}
+        }
+        return "";
     }
 
     /** NVDA-style focus announcement: containers left, containers entered, then the object. */
@@ -460,6 +583,7 @@ public class NvidiatorService extends AccessibilityService {
             activePkg = e.getPackageName().toString();
         }
         if (sleeping()) return;
+        if (SpeechViewerActivity.showing && isViewerEcho(e)) return;
         if (Addons.started()) {
             try { addonEventsFor(e); } catch (Throwable t) { Log.w(TAG, "add-on events", t); }
         }
@@ -486,7 +610,7 @@ public class NvidiatorService extends AccessibilityService {
             case AccessibilityEvent.TYPE_TOUCH_INTERACTION_END:
                 // Lift to type on the on-screen keyboard, like TalkBack.
                 if (touchExploring && !gestureInProgress && lastHoverIme && lastHover != null && Prefs.liftToType(this)) {
-                    lastHover.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    liftToType(lastHover);
                 }
                 touchExploring = false;
                 tapTracker.onEnd(SystemClock.uptimeMillis());
@@ -511,6 +635,7 @@ public class NvidiatorService extends AccessibilityService {
                 break;
             }
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
+                lastWindowEventText = joinText(e);
                 if (e.getContentChangeTypes() == 0 || Build.VERSION.SDK_INT < 28
                         || (e.getContentChangeTypes() & AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_APPEARED) != 0) {
                     main.removeCallbacks(windowChanged);
@@ -557,6 +682,61 @@ public class NvidiatorService extends AccessibilityService {
         if (sb.length() == 0 && e.getContentDescription() != null) sb.append(e.getContentDescription());
         return sb.toString().trim();
     }
+
+    /** 1.0: the speech viewer's own new lines must not be spoken (and logged, and spoken...) again. */
+    private boolean isViewerEcho(AccessibilityEvent e) {
+        CharSequence pkg = e.getPackageName();
+        if (pkg == null || !getPackageName().contentEquals(pkg)) return false;
+        int t = e.getEventType();
+        return t == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                || t == AccessibilityEvent.TYPE_VIEW_SCROLLED || t == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
+                || t == AccessibilityEvent.TYPE_VIEW_SELECTED;
+    }
+
+    // ---- 1.0: NVDA's "repeat last spoken information" (NVDA+X) and "copy last spoken information" (NVDA+Control+X).
+    private long lastRepeatPress = 0;
+
+    private void repeatLastSpoken() {
+        String last = SpeechHistory.last();
+        if (last == null) return;
+        long now = SystemClock.uptimeMillis();
+        boolean twice = now - lastRepeatPress < 600;
+        lastRepeatPress = twice ? 0 : now;
+        if (twice) { pyShowText(m("lastSpokenTitle", "Last spoken information"), last); return; }
+        speakRaw(last, true);
+    }
+
+    private void copyLastSpoken() {
+        String last = SpeechHistory.last();
+        if (last == null) { speak(m("nothingToCopy", "Nothing to copy"), true); return; }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null) { Sounds.play("error"); return; }
+        cm.setPrimaryClip(ClipData.newPlainText("NVDA", last));
+        if (Prefs.clipboardSounds(this)) Sounds.play("copy");
+        speak(m("copiedToClipboard", "Copied to clipboard"), true);
+    }
+
+    // ---- 1.0: lift to type without double letters.
+    // Some keyboards (Gboard, AOSP) already type the key themselves when touch exploration ends on it,
+    // so clicking it as well typed every letter twice. Wait a moment: when the keyboard typed the key
+    // itself, don't click, and remember that this keyboard does it, so later keys don't wait at all.
+    private final java.util.Set<String> imesThatLiftToType = new java.util.HashSet<>();
+    private long lastLiftClickAt = 0;
+
+    private void liftToType(AccessibilityNodeInfo key) {
+        final String ime = key.getPackageName() == null ? "" : key.getPackageName().toString();
+        if (imesThatLiftToType.contains(ime)) return;
+        final long liftedAt = SystemClock.uptimeMillis();
+        main.postDelayed(() -> {
+            if (lastTextChange >= liftedAt) { imesThatLiftToType.add(ime); return; }
+            long now = SystemClock.uptimeMillis();
+            if (now - lastLiftClickAt < 60) return;   // never two clicks for one lift
+            lastLiftClickAt = now;
+            key.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }, LIFT_WAIT_MS);
+    }
+
+    private static final long LIFT_WAIT_MS = 90;
 
     private void onHover(AccessibilityEvent e) {
         AccessibilityNodeInfo src = e.getSource();
@@ -608,7 +788,8 @@ public class NvidiatorService extends AccessibilityService {
         if (isLocked() && navigator != null && navigator.refresh() && navigator.isVisibleToUser()) return;
         lastContainers = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
-        String title = windowTitle();
+        String dialog = dialogAnnouncement(root);
+        String title = dialog != null ? dialog : windowTitle();
         if (!title.isEmpty()) sb.append(title);
         AccessibilityNodeInfo target = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         if (target == null || !target.isVisibleToUser()) {
@@ -623,7 +804,7 @@ public class NvidiatorService extends AccessibilityService {
             target.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
             lastContainers = Nodes.containers(target);
             String d = describe(target, "focus");
-            if (!d.isEmpty() && !d.equals(title)) {
+            if (!d.isEmpty() && !d.equals(title) && !(dialog != null && dialog.contains(d))) {
                 if (sb.length() > 0) sb.append(", ");
                 sb.append(d);
             }
@@ -635,6 +816,11 @@ public class NvidiatorService extends AccessibilityService {
         try {
             for (AccessibilityWindowInfo w : getWindows()) {
                 if (w.isActive()) {
+                    AccessibilityNodeInfo sr = w.getRoot();
+                    if (sr != null && sr.getPackageName() != null && SYSTEM_UI.contentEquals(sr.getPackageName())) {
+                        String p = systemPanelName(sr);
+                        if (!p.isEmpty()) return p;
+                    }
                     CharSequence t = Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null;
                     if (t != null && t.length() > 0) return t.toString();
                     AccessibilityNodeInfo r = w.getRoot();
@@ -700,6 +886,7 @@ public class NvidiatorService extends AccessibilityService {
             if (removed == 1) speakChar(gone);
             else speak(gone, true);
         } else if (added > 1 && from + added <= text.length()) {
+            if (SystemClock.uptimeMillis() < pasteSpeechUntil) return;   // a paste is announced by the paste command
             String add = text.substring(from, from + added);
             if (add.length() <= 300) speak(add, true);
         }
@@ -1157,7 +1344,7 @@ public class NvidiatorService extends AccessibilityService {
         commands.put("back", new Cmd(getString(R.string.cmd_back), () -> performGlobalAction(GLOBAL_ACTION_BACK)));
         commands.put("home", new Cmd(getString(R.string.cmd_home), () -> performGlobalAction(GLOBAL_ACTION_HOME)));
         commands.put("recents", new Cmd(getString(R.string.cmd_recents), () -> performGlobalAction(GLOBAL_ACTION_RECENTS)));
-        commands.put("notifications", new Cmd(getString(R.string.cmd_notifications), () -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)));
+        commands.put("notifications", new Cmd(getString(R.string.cmd_notifications), () -> { notificationsRequestedAt = SystemClock.uptimeMillis(); performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); }));
         commands.put("ringNext", new Cmd(getString(R.string.cmd_ring_next), () -> moveRing(1)));
         commands.put("ringPrevious", new Cmd(getString(R.string.cmd_ring_previous), () -> moveRing(-1)));
         commands.put("ringUp", new Cmd(getString(R.string.cmd_ring_up), () -> adjustRing(1)));
@@ -1179,7 +1366,9 @@ public class NvidiatorService extends AccessibilityService {
         commands.put("sayCap", new Cmd(getString(R.string.cmd_say_cap), () -> toggle(Prefs.SAY_CAP, false, R.string.say_cap_on, R.string.say_cap_off)));
         commands.put("inputGestures", new Cmd(getString(R.string.cmd_input_gestures), () -> openActivity(InputGesturesActivity.class)));
         commands.put("addonStore", new Cmd(getString(R.string.cmd_addon_store), () -> openActivity(AddonStoreActivity.class)));
-        commands.put("quickSettings", new Cmd(getString(R.string.cmd_quick_settings), () -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)));
+        commands.put("repeatLastSpoken", new Cmd(m("repeatLastSpokenDesc", "Repeat the last spoken information. Pressing twice shows it in a browsable message."), this::repeatLastSpoken));
+        commands.put("copyLastSpoken", new Cmd(m("copyLastSpokenDesc", "Copies the last spoken information to the clipboard."), this::copyLastSpoken));
+        commands.put("quickSettings", new Cmd(getString(R.string.cmd_quick_settings), () -> { quickSettingsRequestedAt = SystemClock.uptimeMillis(); performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS); }));
     }
 
     private void run(String id) {
@@ -1573,10 +1762,44 @@ public class NvidiatorService extends AccessibilityService {
         if (e == null) { run("focus"); return; }
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm == null || !cm.hasPrimaryClip()) { speak(getString(R.string.nothing_to_paste), true); return; }
+        // 1.0: one paste per gesture. A second paste within 800 ms is the same gesture reported twice.
+        long now = SystemClock.uptimeMillis();
+        if (now - lastPasteAt < 800) return;
+        lastPasteAt = now;
+        CharSequence clipCs = null;
+        try { ClipData cd = cm.getPrimaryClip(); if (cd != null && cd.getItemCount() > 0) clipCs = cd.getItemAt(0).coerceToText(this); }
+        catch (Throwable ignored) {}
+        final String clip = clipCs == null ? "" : clipCs.toString();
+        final String before = (Build.VERSION.SDK_INT >= 26 && e.isShowingHintText()) ? "" : Nodes.str(e.getText());
+        final int selStart = Math.max(0, Math.min(e.getTextSelectionStart(), before.length()));
+        final int selEnd = Math.max(selStart, Math.min(e.getTextSelectionEnd(), before.length()));
+        pasteSpeechUntil = now + 600;   // the pasted text is announced once, by the paste itself
         if (e.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             if (Prefs.clipboardSounds(this)) Sounds.play("paste");
             else speak(getString(R.string.pasted), true);
+            if (!clip.isEmpty()) main.postDelayed(() -> fixDoublePaste(e, before, selStart, selEnd, clip), 350);
         } else Sounds.play("error");
+    }
+
+    private long lastPasteAt = 0;
+    private long pasteSpeechUntil = 0;
+
+    /** Some apps insert a pasted clip twice (the app and the keyboard both handle it); put the text back to one copy. */
+    private void fixDoublePaste(AccessibilityNodeInfo e, String before, int selStart, int selEnd, String clip) {
+        if (!e.refresh()) return;
+        String after = Nodes.str(e.getText());
+        String once = before.substring(0, selStart) + clip + before.substring(selEnd);
+        String twice = before.substring(0, selStart) + clip + clip + before.substring(selEnd);
+        if (!after.equals(twice) || after.equals(once)) return;
+        Bundle b = new Bundle();
+        b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, once);
+        if (!e.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return;
+        Bundle s = new Bundle();
+        int caret = selStart + clip.length();
+        s.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret);
+        s.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret);
+        e.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, s);
+        Log.i(TAG, "paste: removed a second copy of the clip");
     }
 
     private void clipAction(int action, int msg, String sound) {
@@ -1856,6 +2079,7 @@ public class NvidiatorService extends AccessibilityService {
         if (ctrl) {
             switch (code) {
                 case KeyEvent.KEYCODE_Z: return "console";
+                case KeyEvent.KEYCODE_X: return "copyLastSpoken";
                 case KeyEvent.KEYCODE_G: return "settings";
                 case KeyEvent.KEYCODE_DPAD_RIGHT: return "ringNext";
                 case KeyEvent.KEYCODE_DPAD_LEFT: return "ringPrevious";
@@ -1899,6 +2123,7 @@ public class NvidiatorService extends AccessibilityService {
             case KeyEvent.KEYCODE_NUMPAD_5: return "current";
             case KeyEvent.KEYCODE_NUMPAD_MULTIPLY: return "activate";
             case KeyEvent.KEYCODE_F1: return "speechViewer";
+            case KeyEvent.KEYCODE_X: return "repeatLastSpoken";
             default: return null;
         }
     }

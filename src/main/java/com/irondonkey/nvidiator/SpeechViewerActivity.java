@@ -16,6 +16,8 @@ public class SpeechViewerActivity extends Activity implements SpeechHistory.List
     private TextView log;
     private ScrollView scroller;
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** 1.0: while the viewer is on screen, the service ignores the viewer's own text changes, so new lines are not spoken and logged again (the loop). */
+    static volatile boolean showing = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -53,12 +55,14 @@ public class SpeechViewerActivity extends Activity implements SpeechHistory.List
     @Override
     protected void onStart() {
         super.onStart();
+        showing = true;
         SpeechHistory.addListener(this);
     }
 
     @Override
     protected void onStop() {
         SpeechHistory.removeListener(this);
+        showing = false;
         super.onStop();
     }
 

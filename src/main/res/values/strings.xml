@@ -285,4 +285,6 @@
     <string name="addon_activate">Activate</string>
     <string name="addon_tab_selected">selected tab</string>
     <string name="addon_settings_failed">This add-on\'s settings couldn\'t be opened.</string>
+    <string name="panel_notifications">Notification panel</string>
+    <string name="panel_quick_settings">Quick settings</string>
 </resources>

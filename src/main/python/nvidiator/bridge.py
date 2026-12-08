@@ -192,6 +192,7 @@ def messages() -> str:
 	"""The translated NVDA messages the Java side speaks. Each key maps to NVDA's own source
 	string, so the translation comes from NVDA's catalogue for the current language."""
 	import characterProcessing
+	from controlTypes import Role
 
 	m = {
 		"noNext": _("No next"),
@@ -232,6 +233,12 @@ def messages() -> str:
 		"browseMode": _("browse mode"),
 		"lineFmt": _("line %s"),
 		"outOfFmt": _("out of %s"),
+		"lastSpokenTitle": _("Last spoken information"),
+		"copiedToClipboard": _("Copied to clipboard"),
+		"repeatLastSpokenDesc": _("Repeat the last spoken information. Pressing twice shows it in a browsable message."),
+		"copyLastSpokenDesc": _("Copies the last spoken information to the clipboard."),
+		"dialogRole": Role.DIALOG.displayString,
+		"windowRole": Role.WINDOW.displayString,
 	}
 	for lvl, label in characterProcessing.SPEECH_SYMBOL_LEVEL_LABELS.items():
 		m["symbolLevel%d" % int(lvl)] = label

@@ -21,6 +21,9 @@ public final class SpeechHistory {
         for (Listener l : new ArrayList<>(listeners)) l.onSpoken(text);
     }
 
+    /** The last thing spoken, for NVDA's "repeat / copy last spoken information"; null when nothing yet. */
+    public static synchronized String last() { return lines.isEmpty() ? null : lines.get(lines.size() - 1); }
+
     public static synchronized List<String> snapshot() { return new ArrayList<>(lines); }
 
     public static synchronized void clear() { lines.clear(); }
