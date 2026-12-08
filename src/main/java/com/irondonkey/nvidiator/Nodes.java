@@ -127,26 +127,73 @@ public final class Nodes {
     /** NVDA's simple review mode: the objects swipes stop on, in reading order. */
     public static List<AccessibilityNodeInfo> stops(AccessibilityNodeInfo root) {
         List<AccessibilityNodeInfo> out = new ArrayList<>();
-        if (root != null) collectStops(root, false, out, 0);
+        if (root != null) collectStops(root, false, out, 0, false);
         return out;
     }
 
-    private static void collectStops(AccessibilityNodeInfo n, boolean insideStop, List<AccessibilityNodeInfo> out, int depth) {
+    private static void collectStops(AccessibilityNodeInfo n, boolean insideStop, List<AccessibilityNodeInfo> out, int depth, boolean inWeb) {
         if (n == null || depth > 60 || out.size() > 3000) return;
+        inWeb = inWeb || isWebView(n);
         boolean visible = n.isVisibleToUser();
         boolean stop = false;
         if (visible) {
             boolean act = isActionable(n);
             if (act && !isContainer(n)) {
                 stop = insideStop ? (hasOwnWidget(n) || !ownText(n).isEmpty() || hasSpeech(n)) : hasSpeech(n);
+                // 1.0 web fix: pages often make a whole card, row or even the page body clickable. Treating
+                // that as one stop hid every heading, link and paragraph in it. Like NVDA's browse mode,
+                // step into such a generic clickable block when it holds elements of its own.
+                if (stop && inWeb && isGenericWebBlock(n) && holdsWebElements(n)) stop = false;
             } else if (!act && !insideStop && !ownText(n).isEmpty()) {
                 stop = true;
             }
         }
         if (stop) out.add(n);
         for (int i = 0; i < n.getChildCount(); i++) {
-            collectStops(n.getChild(i), insideStop || stop, out, depth + 1);
+            collectStops(n.getChild(i), insideStop || stop, out, depth + 1, inWeb);
         }
+    }
+
+    /** A clickable web node with no meaning of its own (a div or span with a click handler, a section, an article). */
+    static boolean isGenericWebBlock(AccessibilityNodeInfo n) {
+        if (hasOwnWidget(n)) return false;
+        switch (chromeRoleNorm(n)) {
+            case "": case "genericcontainer": case "generic": case "div": case "section": case "article":
+            case "group": case "region": case "main": case "listitem": case "paragraph": case "figure":
+            case "rootwebarea": case "webarea": case "pane": case "unknown":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static boolean isWebElementRole(String r) {
+        switch (r) {
+            case "heading": case "link": case "button": case "image": case "img": case "checkbox": case "radiobutton":
+            case "textfield": case "searchbox": case "combobox": case "popupbutton": case "listbox": case "slider":
+            case "switch": case "tab": case "menuitem": case "table": case "list": case "staticimage": case "graphic":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** Whether a web block holds headings, links, controls, or two or more separate pieces of text. */
+    static boolean holdsWebElements(AccessibilityNodeInfo n) {
+        int[] texts = {0};
+        return scanWeb(n, 0, texts) || texts[0] >= 2;
+    }
+
+    private static boolean scanWeb(AccessibilityNodeInfo n, int depth, int[] texts) {
+        if (depth > 12) return false;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i);
+            if (c == null || !c.isVisibleToUser()) continue;
+            if (isWebElementRole(chromeRoleNorm(c)) || hasOwnWidget(c)) return true;
+            if (!ownText(c).isEmpty() && ++texts[0] >= 2) return false;
+            if (scanWeb(c, depth + 1, texts)) return true;
+        }
+        return false;
     }
 
     /** Finds what a finger on the screen means: the nearest actionable ancestor, or the text itself. */
