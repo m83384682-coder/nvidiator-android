@@ -1,0 +1,250 @@
+{
+    "sites": [
+        {
+            "autoClickCategory": 5,
+            "autoClickContinuous": false,
+            "autoClickContinuousDelay": 500,
+            "autoClickOnFocus": false,
+            "autoClickOnFocusDelay": 500,
+            "autoSpeak": false,
+            "autoSpeakCategory": 9,
+            "bookmarks": [
+                {
+                    "alsoUseDefaultQuickJump": false,
+                    "attributes": [
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "CHECKBOX"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "RADIOBUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "EDITABLETEXT"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "BUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "MENUBAR"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "MENUITEM"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "POPUPMENU"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "COMBOBOX"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "LINK"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "TREEVIEW"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "TREEVIEWITEM"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "TAB"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "TABCONTROL"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "SLIDER"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "PROGRESSBAR"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "CHECKMENUITEM"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "RADIOMENUITEM"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "EDITBAR"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "RICHEDIT"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "TOGGLEBUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "SPLITBUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "MENUBUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "MATH"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "HOTKEYFIELD"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "SPINBUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "TREEVIEWBUTTON"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "FILECHOOSER"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "MENU"
+                            },
+                            "invert": true
+                        },
+                        {
+                            "attribute": {
+                                "attribute": "role",
+                                "value": "PASSWORDEDIT"
+                            },
+                            "invert": true
+                        }
+                    ],
+                    "autoSpeakMode": "off",
+                    "builtInWavFile": null,
+                    "category": 4,
+                    "enableAutoSpeak": false,
+                    "enabled": true,
+                    "keystroke": null,
+                    "message": "",
+                    "name": "Empty paragraph",
+                    "offset": 0,
+                    "pattern": "^\\s*$",
+                    "patternMatch": 3,
+                    "snippet": "",
+                    "uuid": "37426047-ec52-4a79-93f0-d0171cbbc976",
+                    "wavFileVolume": 100
+                }
+            ],
+            "debugBeepMode": 0,
+            "description": "",
+            "domain": "",
+            "focusMode": 0,
+            "liveRegionMode": 0,
+            "name": "All sites",
+            "suppressAriaLabel": false,
+            "suppressAriaLabelEditable": false,
+            "suppressDescription": false,
+            "suppressRoleText": false,
+            "suppressTreeLevel": false,
+            "urlMatch": 0,
+            "version": ""
+        }
+    ]
+}
