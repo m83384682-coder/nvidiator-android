@@ -19,6 +19,7 @@ public class NvdaMenuActivity extends Activity {
         section = getIntent().getStringExtra("section");
         if (section == null) section = "";
         build();
+        getWindow().setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private String t(String k) { return UiText.get(this, k); }

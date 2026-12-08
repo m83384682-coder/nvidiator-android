@@ -87,7 +87,7 @@ public final class FilePicker {
     public static String pick(String specJson) {
         if (Looper.myLooper() == Looper.getMainLooper()) return err("The file picker can't open from the screen's own thread");
         Context c = context();
-        if (c == null) return err("Nvidiator isn't running, so the file picker can't open");
+        if (c == null) return err("NVDroid isn't running, so the file picker can't open");
         JSONObject spec;
         try { spec = new JSONObject(specJson == null ? "{}" : specJson); }
         catch (Exception e) { return err("The add-on's file request was not readable"); }

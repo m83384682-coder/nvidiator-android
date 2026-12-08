@@ -20,7 +20,7 @@ def setService(service):
 
 def _svc():
 	if _service is None:
-		raise RuntimeError("The Nvidiator screen reader is not running")
+		raise RuntimeError("The NVDroid screen reader is not running")
 	return _service
 
 
