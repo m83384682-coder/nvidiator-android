@@ -94,7 +94,7 @@
     <string name="hint_exit">Turns Nvidiator off. Hold both volume keys to turn TalkBack on.</string>
     <string name="hint_exit_talkback">Turns Nvidiator off and TalkBack on in one step.</string>
     <string name="hint_exit_talkback_no_perm">Needs the one-time adb permission described in NVDA Settings. Without it, Nvidiator turns off and you hold both volume keys to turn TalkBack on.</string>
-    <string name="hint_restart">Restarts speech.</string>
+    <string name="hint_restart">Restarts NVDA.</string>
     <string name="exit_to_talkback">Exit to TalkBack</string>
     <string name="config_saved">Configuration saved</string>
     <string name="config_reset">Configuration restored to factory defaults</string>
@@ -272,4 +272,17 @@
     <string name="welcome_touch_hint">On a touch screen, swipe down then right, or tap with three fingers, to open the NVDA menu. Hold both volume keys to use your accessibility shortcut.</string>
     <string name="hint_input_gestures">Change what each touch gesture does</string>
     <string name="hint_addon_store">Install NVDA add-ons from a file</string>
+    <!-- v0.3 -->
+    <string name="settings_wrap_next">Go to the next element when reaching the end of an element</string>
+    <string name="note_wrap_next">Android swipe navigation only. At the end of a web page, swiping moves to its first item. At the end of a browser\'s own controls, such as Chrome\'s toolbar, swiping moves into the web page instead of saying \"No next\". Character, word and line navigation and NVDA\'s own commands are unchanged.</string>
+    <string name="cmd_wrap_next">Toggles going to the next element at the end of an element</string>
+    <string name="wrap_next_on">Go to the next element at the end on</string>
+    <string name="wrap_next_off">Go to the next element at the end off</string>
+    <string name="locked_core_only">Phone locked. Unlock it to use the NVDA menu screens, the Python console and add-ons.</string>
+    <!-- v0.3: bundled eSpeak NG engine -->
+    <string name="sample_text">This is a sample of text spoken in %s</string>
+    <string name="espeak_engine_label">eSpeak NG (Nvidiator)</string>
+    <string name="addon_activate">Activate</string>
+    <string name="addon_tab_selected">selected tab</string>
+    <string name="addon_settings_failed">This add-on\'s settings couldn\'t be opened.</string>
 </resources>

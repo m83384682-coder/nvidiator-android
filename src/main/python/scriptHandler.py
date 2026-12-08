@@ -68,3 +68,48 @@ def isScriptWaiting() -> bool:
 
 def getCurrentScript():
 	return _lastScript
+
+
+def willSayAllResume(gesture) -> bool:
+	"""Whether say all keeps going after this gesture, as NVDA decides it. Off on Android."""
+	return False
+
+
+def executeScript(script, gesture):
+	"""Runs a script, counting repeats as NVDA does."""
+	_noteScriptRun(script)
+	return script(gesture)
+
+
+def queueScript(script, gesture):
+	import wx
+
+	wx.CallAfter(executeScript, script, gesture)
+
+
+def getGlobalMapScripts(gesture):
+	return []
+
+
+def findScript(gesture):
+	return None
+
+
+def getScriptName(script):
+	return script.__name__[7:]
+
+
+def getScriptLocation(script):
+	return getattr(script, "__module__", "")
+
+
+def getScriptCategory(script):
+	return getattr(script, "category", None)
+
+
+def getScriptDescription(script):
+	return getattr(script, "__doc__", "") or ""
+
+
+def isCurrentScript(scriptFunc) -> bool:
+	return _lastScript is scriptFunc

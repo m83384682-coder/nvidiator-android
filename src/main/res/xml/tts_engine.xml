@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- eSpeak NG, bundled in Nvidiator as the voice for the locked phone (direct boot). -->
+<tts-engine xmlns:android="http://schemas.android.com/apk/res/android" />

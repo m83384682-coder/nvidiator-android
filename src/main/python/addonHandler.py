@@ -108,6 +108,32 @@ class Addon:
 	def isRunning(self) -> bool:
 		return self.name in _running
 
+	# NVDA's other state flags. Nvidiator installs, enables, disables and removes add-ons at once
+	# (it reloads them), so nothing is ever pending.
+	isPendingInstall = False
+	isPendingRemove = False
+	isPendingEnable = False
+	isPendingDisable = False
+	isBlocked = False
+	canUninstall = True
+	isCompatible = True
+
+	@property
+	def isEnabled(self) -> bool:
+		return not self.isDisabled
+
+	@property
+	def installPath(self) -> str:
+		return self.path
+
+	@property
+	def minimumNVDAVersion(self):
+		return self.manifest.get("minimumNVDAVersion")
+
+	@property
+	def lastTestedNVDAVersion(self):
+		return self.manifest.get("lastTestedNVDAVersion")
+
 	def getTranslationsInstance(self, domain="nvda"):
 		import languageHandler
 
@@ -116,6 +142,23 @@ class Addon:
 		return gettext.translation(domain, localedir=localedir_or(localeDir), languages=[lang, lang.split("_")[0]], fallback=True)
 
 	def getDocFilePath(self, fileName=None):
+		"""The add-on's documentation file (doc/<lang>/<file>), as in NVDA."""
+		import languageHandler
+
+		if not fileName:
+			fileName = self.manifest.get("docFileName") or "readme.html"
+		docRoot = os.path.join(self.path, "doc")
+		lang = languageHandler.getLanguage()
+		langs = [lang]
+		if "_" in lang:
+			lang = lang.split("_", 1)[0]
+			langs.append(lang)
+		if lang != "en":
+			langs.append("en")
+		for lang in langs:
+			docFile = os.path.join(docRoot, lang, fileName)
+			if os.path.isfile(docFile):
+				return docFile
 		return None
 
 	def asDict(self) -> dict:
@@ -203,10 +246,36 @@ def _ensurePackage(name: str) -> types.ModuleType:
 	return pkg
 
 
+_PYDIR = re.compile(r"^py(\d{2,3})-(win32|win_amd64)$")
+
+
+def _addPythonVersionDirs(root: str) -> None:
+	"""Add-ons such as charInfo ship compiled helpers in folders like py313-win_amd64 and refuse to load
+	when none matches the running Python. Nvidiator provides pure-Python replacements for those
+	modules (unicodedata2 is Python's own unicodedata), so an empty folder for this Python is added."""
+	want = "py%d%d-%s" % (sys.version_info.major, sys.version_info.minor, "win_amd64" if sys.maxsize > 2**32 else "win32")
+	try:
+		for dirpath, dirnames, _files in os.walk(root):
+			if any(_PYDIR.match(d) for d in dirnames) and want not in dirnames:
+				os.makedirs(os.path.join(dirpath, want), exist_ok=True)
+			if dirpath.count(os.sep) - root.count(os.sep) > 4:
+				dirnames[:] = []
+	except OSError:
+		pass
+
+
 def _loadAddon(addon: Addon) -> None:
 	"""Imports the add-on's global plugins and starts them. Raises on any failure."""
 	import globalPluginHandler
 
+	_addPythonVersionDirs(addon.path)
+
+	synthDir = os.path.join(addon.path, "synthDrivers")
+	if os.path.isdir(synthDir):
+		import synthDrivers
+
+		if synthDir not in synthDrivers.__path__:
+			synthDrivers.__path__.append(synthDir)
 	pluginsDir = os.path.join(addon.path, "globalPlugins")
 	if not os.path.isdir(pluginsDir):
 		_running[addon.name] = []
@@ -258,6 +327,10 @@ def initialize(addonsDir: str | None = None) -> str:
 		_addonsDir = os.path.join(NVDAState.WritePaths.configDir, "addons")
 	_stateFile = os.path.join(_addonsDir, ".state.json")
 	os.makedirs(_addonsDir, exist_ok=True)
+	import config
+
+	if not config.conf._loaded:
+		config.conf.load()  # saved add-on settings, before any add-on reads them
 	_loadState()
 	_scanInstalled()
 	_failures.clear()
@@ -278,6 +351,12 @@ def initialize(addonsDir: str | None = None) -> str:
 	if failedNow:
 		_saveState()
 	_pendingRestart = False
+	try:
+		import core
+
+		core._notifyStarted()  # core.postNvdaStartup, once the add-ons are loaded
+	except Exception:
+		log.error("postNvdaStartup handler failed", exc_info=True)
 	return json.dumps(failedNow)
 
 
@@ -300,8 +379,26 @@ def terminate() -> None:
 def restart() -> str:
 	"""NVDA restarts itself to apply add-on changes; Nvidiator stops and reloads the add-ons."""
 	terminate()
-	for mod in [m for m in sys.modules if m.startswith("globalPlugins.")]:
+	try:
+		import nvwave
+
+		nvwave.WavePlayer._closeAll()
+	except Exception:
+		pass
+	try:
+		import core
+
+		core._cancelAllTimers()
+	except Exception:
+		pass
+	for mod in [m for m in sys.modules if m.startswith(("globalPlugins.", "synthDrivers."))]:
 		del sys.modules[mod]
+	try:
+		import synthDrivers
+
+		synthDrivers.__path__[:] = synthDrivers.__path__[:1]
+	except Exception:
+		pass
 	pkg = sys.modules.get("globalPlugins")
 	if pkg is not None:
 		pkg.__path__ = []
@@ -318,6 +415,28 @@ def executeGesture(identifier: str, displayName: str = "") -> bool:
 	import scriptHandler
 
 	gesture = inputCore.InputGesture(identifier, displayName)
+	try:
+		if not inputCore.decide_executeGesture.decide(gesture=gesture):
+			return True
+	except Exception:
+		log.error("decide_executeGesture handler failed", exc_info=True)
+	try:
+		inputCore.manager.executeGesture(gesture)
+		return True
+	except inputCore.NoInputGestureAction:
+		return False
+	except AddonScriptError:
+		raise
+	except Exception:
+		# An add-on's wrapper around executeGesture failed: run the scripts without it.
+		log.error("An add-on's InputManager.executeGesture wrapper failed", exc_info=True)
+		return _runAddonScript(gesture)
+
+
+def _runAddonScript(gesture) -> bool:
+	"""Runs the script a running add-on binds to this gesture (InputManager.executeGesture's core)."""
+	import scriptHandler
+
 	for name, plugins in list(_running.items()):
 		for plugin in plugins:
 			func = plugin.getScript(gesture)
@@ -401,6 +520,7 @@ def installBundle(bundlePath: str) -> str:
 	except BaseException:
 		shutil.rmtree(tmp, ignore_errors=True)
 		raise
+	_runInstallTask(tmp, name, "onInstall")  # an add-on's installTasks.onInstall, as in NVDA
 	if name in _running:
 		for plugin in _running.pop(name):
 			_terminatePlugin(plugin)
@@ -413,6 +533,37 @@ def installBundle(bundlePath: str) -> str:
 	_scanInstalled()
 	_pendingRestart = True
 	return name
+
+
+def _runInstallTask(path: str, name: str, func: str) -> None:
+	"""Runs installTasks.onInstall or onUninstall from the add-on's folder. NVDA stops an install
+	when onInstall fails; Nvidiator logs it and goes on, since most tasks only set up Windows
+	things or copy settings."""
+	taskFile = os.path.join(path, "installTasks.py")
+	if not os.path.isfile(taskFile):
+		return
+	import importlib.util
+
+	modName = "_nvidiator_installTasks_" + re.sub(r"\W", "_", name)
+	try:
+		spec = importlib.util.spec_from_file_location(modName, taskFile)
+		mod = importlib.util.module_from_spec(spec)
+		mod.__dict__["_"] = lambda s: s
+		sys.modules[modName] = mod
+		# getCodeAddon finds the add-on by path, which is not installed yet during onInstall.
+		_installingPaths[os.path.realpath(path) + os.sep] = name
+		spec.loader.exec_module(mod)
+		f = getattr(mod, func, None)
+		if callable(f):
+			f()
+	except Exception:
+		log.error("%s of the add-on %s failed" % (func, name), exc_info=True)
+	finally:
+		sys.modules.pop(modName, None)
+		_installingPaths.pop(os.path.realpath(path) + os.sep, None)
+
+
+_installingPaths = {}
 
 
 def setEnabled(name: str, enabled: bool) -> None:
@@ -431,6 +582,7 @@ def remove(name: str) -> None:
 	global _pendingRestart
 	for plugin in _running.pop(name, []):
 		_terminatePlugin(plugin)
+	_runInstallTask(os.path.join(_addonsDir, name), name, "onUninstall")
 	shutil.rmtree(os.path.join(_addonsDir, name), ignore_errors=True)
 	if name in _state["disabled"]:
 		_state["disabled"].remove(name)
@@ -458,7 +610,8 @@ def getRunningAddons():
 def getAvailableAddons(refresh=False, filterFunc=None):
 	if refresh:
 		_scanInstalled()
-	return [a for a in _installed.values() if filterFunc is None or filterFunc(a)]
+	# A generator, as in NVDA (add-ons call next() on it).
+	return (a for a in list(_installed.values()) if filterFunc is None or filterFunc(a))
 
 
 def getCodeAddon(obj=None, frameDist=1):
@@ -471,6 +624,9 @@ def getCodeAddon(obj=None, frameDist=1):
 		base = os.path.realpath(addon.path) + os.sep
 		if dir.startswith(base):
 			return addon
+	for base, name in _installingPaths.items():
+		if dir.startswith(base):
+			return Addon(base.rstrip(os.sep))
 	raise AddonError("Code does not belong to an addon package.")
 
 

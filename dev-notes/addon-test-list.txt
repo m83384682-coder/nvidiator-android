@@ -1,0 +1,31 @@
+navSounds https://github.com/ahmedthebest31/navsounds/releases/download/v2.3.0/navSounds_2.3.0.nvda-addon 961900f1015393229cf50cf9fa5bb59f607ccb4f19ad2249bf9143d6a502406c
+Unspoken-ng https://github.com/fastfinge/unspoken-ng/releases/download/2.5/Unspoken-ng-2.5.nvda-addon 49090cf98ef66eb9eab191d0f7901e1f58ef2c72592c48ea028554acc5e61f4f
+phoneticPunctuation https://github.com/mltony/nvda-phonetic-punctuation/releases/download/v3.0.8/phoneticPunctuation-3.0.8.nvda-addon b818fcd2604b34a5efb5fb656b45ffdb8e405f94b399ea60aa3bf1f55512d5f9
+withSounds https://github.com/nvdacn/withSounds/releases/download/0.1.2/withSounds-0.1.2.nvda-addon 2a9086cabf2a0ad838172c8ebf90d76378d28536a1953e51cee78b45bbcafb74
+advanced_audio_themes https://github.com/HassanAlBarshoumy/advanced_audio_themes/releases/download/v9.40/advanced_audio_themes-9.40.nvda-addon 6f44495f1e81ab73fd096b15051fe49b227778ea1f5367bae46ccb614192ee7b
+objLocTones https://github.com/dbernaca/objLocationTones/releases/download/26.2.0/objLocTones-26.2.0.nvda-addon 1f603bfd6bf26b3d2a32eb27bc24eca0c95c162d81e3d6af1438dcb9e4320545
+chargingNotifier https://github.com/cary-rowen/chargingNotifier/releases/download/0.2.2/chargingNotifier-0.2.2.nvda-addon d93b58c550e0e2a20b714354b2e2f0b3c4ee1f936bc4259aad31efcfa02b02b4
+batteryChime https://github.com/belgarath534/BatteryChime/releases/download/v1.1.0/BatteryChime.nvda-addon de1753971fffae045df00a3645d173bd7fa2b777b234126b2551c19716e8d83a
+lockChime https://github.com/belgarath534/LockChime/releases/download/v1.0.0/LockChime.nvda-addon 2b5e849a92fc65253ee36d38313acb1cdfa48d7369041175637a6c30e188fa02
+continuousClock https://github.com/integrumart/continuous_clock/releases/download/v9.9/continuousClock-9.9.nvda-addon e336707dd4ab95b34d0f0a26672aa2a34acec34665ae3fd9a2e080a19673f3f8
+progressPulse https://github.com/mohd-farhan-developer/Progress_Pulse/releases/download/v1.1.2/progressPulse-1.1.2.nvda-addon 7b41d05b74ba3d342654df96c841809d6734045dd55042d8b2c37991c7af6489
+instantTimer https://github.com/kamalyaser31/instantTimer/releases/download/v2026.2/instantTimer-2026.2.nvda-addon 4f8b9f0af20a69bfa86cfc2fb4321c6bd83fafc26fc8ecb6704176c919344e60
+clock https://github.com/hkatic/clock/releases/download/25.07.07-dev/clock-20250707.1.0.nvda-addon cc2ef4c076cb79fea9f3bb9c09b07dacd2e20bc3e0f1abaeaafdfa06a00d1d90
+speechHistory https://github.com/jscholes/nvda-speech-history/releases/download/v2026.1/speechHistory-v2026.1.nvda-addon 60b04e5ca1b1ea390425dc0cc23cfde08383b99662337d5a7db6ab26de5d88a5
+wordNav https://github.com/mltony/nvda-word-nav/releases/download/v2.2.16/wordNav-2.2.16.nvda-addon c7227817e6fe7ef5795b38a274f89b78431190befc9505d24fcfe9d7d6e776db
+MISSING sentenceNav
+enhancedTouchGestures https://github.com/kefaslungu/enhancedTouchGestures/releases/download/26.08/enhancedTouchGestures-26.08.2623.nvda-addon e9ea7c230e23dcbcde00d905e4aea8a405245e59fd62ed73f2440da43d61efa3
+emoticons https://github.com/nvdaes/emoticons/releases/download/32.0.1/emoticons-32.0.1.nvda-addon 15b257e4e2abfae9565e3b9636837ff8665a6b2b0a4678dce9db08f976a076c8
+dayOfTheWeek https://github.com/abdel792/dayOfTheWeek/releases/download/v25.04.19-1-dev/dayOfTheWeek-20250419.2.0.nvda-addon 1a57a913b7c6b71ae6cb848ab271937271f3bd59ca3999b0477d950d84ae8e6b
+resourceMonitor https://github.com/kefaslungu/resourceMonitor/releases/download/26.10/resourceMonitor-26.10.2631.nvda-addon e6031286abe885cf0068bbf1650e9ac34fc066ba017921b622e55967c69f182b
+MISSING beepKeyboard
+controlUsageAssistant https://github.com/nvdaes/controlUsageAssistant/releases/download/20241215.0.1/controlUsageAssistant-20241215.0.1.nvda-addon 880dcb34c9ccbb0af7519e8f0c06e6f29e6d4d60c201f9f1851e9472cdf4b736
+placeMarkers https://github.com/nvdaes/placeMarkers/releases/download/53.1.0/placeMarkers-53.1.0.nvda-addon 7fe9e6b36dd550cd0064658eb720078157427ce12681873f7e8e2caef21090c3
+toolbarsExplorer https://github.com/ABuffEr/toolbarsExplorer/releases/download/v2.0.0/toolbarsExplorer-2.0.0.nvda-addon 44af521a2c59833c8a5a901384f5eda70a62f933474864dbbe338f81ce2e67dc
+quickDictionary https://github.com/grisov/quickDictionary/releases/download/v2.2.4/quickDictionary-2.2.4.nvda-addon 13063f899177d6fe862a0979ba77caa87c182dc17e76179111a283e5cff40e6f
+evtTracker https://github.com/opensourcesys/evtTracker/releases/download/v24.1.502-dev/evtTracker-24.1.502.nvda-addon f5fbe50f4eee17e99e04a6ed84d2673771ef7a04c34444bb8e0579846528d036
+MISSING nvSpeechPlayer
+charInfo https://github.com/CyrilleB79/charInfo/releases/download/V3.8/charInfo-3.8.nvda-addon 6296a96aad40b71b50afb62fee0af6c75f21cd7c15eb48608eec844ca788f708
+unicodeBrailleInput https://github.com/LeonarddeR/unicodebrailleinput/releases/download/5.0.0/unicodeBrailleInput-5.0.0.nvda-addon 54bf637b90eb2cacd8586390b17b412387584852e2d573a348234ee59842028a
+MISSING typingSettings
+reportSymbols https://github.com/nvdaes/reportSymbols/releases/download/27.0.1/reportSymbols-27.0.1.nvda-addon 6b4ecd2974ede399edfe45f0554a33787b81e124bbc96930c5480feeb2bb3233

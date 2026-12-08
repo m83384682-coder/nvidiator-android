@@ -30,6 +30,8 @@ public final class NvdaPy {
     private static PyObject bridge;
     private static JSONObject messages = new JSONObject();
     private static String locale = "en";
+    /** The app context, for add-on windows opened from Python (v0.3). */
+    static volatile Context appContext;
 
     private NvdaPy() {}
 
@@ -40,8 +42,12 @@ public final class NvdaPy {
     /** Starts Python and NVDA's modules. Safe to call from any thread, more than once. */
     public static synchronized boolean ensure(Context ctx) {
         if (ready) return true;
+        // v0.3 direct boot: Python and NVDA's files live in credential storage, which can't be read
+        // before the first unlock. The core screen reader runs without them until then.
+        if (!Prefs.userUnlocked(ctx)) return false;
         try {
             Context app = ctx.getApplicationContext();
+            appContext = app;
             File appDir = extractLocaleData(app);
             if (!Python.isStarted()) Python.start(new AndroidPlatform(app));
             Python py = Python.getInstance();
@@ -50,6 +56,7 @@ public final class NvdaPy {
             if (lang.isEmpty()) lang = Locale.getDefault().toString();
             locale = bridge.callAttr("init", appDir.getAbsolutePath(), lang).toString();
             messages = new JSONObject(bridge.callAttr("messages").toString());
+            saveMessageCache(app);
             applyConfig(app);
             ready = true;
             error = null;
@@ -59,6 +66,53 @@ public final class NvdaPy {
             Log.e(TAG, "NVDA core failed to start", t);
         }
         return ready;
+    }
+
+    /** v0.3: NVDA's translated messages, kept in device-protected storage for the locked phone. */
+    private static void saveMessageCache(Context app) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("locale", locale);
+            o.put("messages", messages);
+            try { o.put("star", bridge.callAttr("speakCharacter", "*").toString()); } catch (Throwable ignored) {}
+            JSONObject chars = new JSONObject();
+            for (String ch : new String[]{"*", "\u2022", "\u25cf", "\u00b7", "\u2027"}) {
+                try { chars.put(ch, bridge.callAttr("speakCharacter", ch).toString()); } catch (Throwable ignored) {}
+            }
+            o.put("chars", chars);
+            File f = new File(Prefs.storageContext(app).getFilesDir(), "messages-cache.json");
+            try (OutputStream out = new FileOutputStream(f)) { out.write(o.toString().getBytes("UTF-8")); }
+        } catch (Throwable t) {
+            Log.w(TAG, "message cache", t);
+        }
+    }
+
+    private static String cachedStar;
+    public static String cachedStar() { return cachedStar; }
+    private static JSONObject cachedChars = new JSONObject();
+    /** NVDA's name for a password dot or star, from the cache: used before the first unlock. */
+    public static String cachedChar(String c) { String v = cachedChars.optString(c, ""); return v.isEmpty() ? null : v; }
+
+    /** v0.3: loads the cached messages so the locked phone still speaks NVDA's words in the user's language. */
+    public static void loadMessageCache(Context ctx) {
+        if (ready) return;
+        try {
+            File f = new File(Prefs.storageContext(ctx).getFilesDir(), "messages-cache.json");
+            if (!f.exists()) return;
+            byte[] b = new byte[(int) f.length()];
+            try (InputStream in = new java.io.FileInputStream(f)) {
+                int off = 0, n;
+                while (off < b.length && (n = in.read(b, off, b.length - off)) > 0) off += n;
+            }
+            JSONObject o = new JSONObject(new String(b, "UTF-8"));
+            messages = o.optJSONObject("messages") != null ? o.getJSONObject("messages") : messages;
+            locale = o.optString("locale", locale);
+            String st = o.optString("star", "");
+            if (!st.isEmpty()) cachedStar = st;
+            if (o.optJSONObject("chars") != null) cachedChars = o.getJSONObject("chars");
+        } catch (Throwable t) {
+            Log.w(TAG, "message cache load", t);
+        }
     }
 
     /** Copies NVDA's locale folder (symbols.dic, characterDescriptions.dic, nvda.mo) to real files. */

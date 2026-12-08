@@ -14,6 +14,8 @@ public class NvdaMenuActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // v0.3: the NVDA menu (and its Exit to TalkBack) also works on the lock screen.
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
         section = getIntent().getStringExtra("section");
         if (section == null) section = "";
         build();
@@ -22,6 +24,11 @@ public class NvdaMenuActivity extends Activity {
     private String t(String k) { return UiText.get(this, k); }
 
     private void open(Class<?> cls) {
+        if (!Prefs.userUnlocked(this)) {
+            // Before the first unlock only the core screen reader runs; these screens need the phone unlocked.
+            Sounds.play("error");
+            return;
+        }
         startActivity(new Intent(this, cls));
         finish();
     }
@@ -92,7 +99,7 @@ public class NvdaMenuActivity extends Activity {
                 Ui.item(this, col, t("exitRestart"), getString(R.string.hint_restart), v -> {
                     finish();
                     NvidiatorService s = NvidiatorService.get();
-                    if (s != null) s.restartSpeech();
+                    if (s != null) s.restartNvda();
                 });
                 Ui.button(this, col, t("cancel"), v -> finish());
                 break;

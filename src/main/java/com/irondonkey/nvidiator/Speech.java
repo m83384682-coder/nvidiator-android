@@ -36,10 +36,32 @@ public final class Speech {
 
     public void setCallback(UtteranceCallback cb) { callback = cb; }
 
+    private boolean usingBundled = false;
+    private int generation = 0;
+
+    /** True when speech runs on the eSpeak NG engine bundled in Nvidiator (the locked-phone fallback). */
+    public boolean usingBundled() { return usingBundled; }
+
     public void start(Runnable onReadyCb) {
         onReady = onReadyCb;
         String engine = Prefs.s(ctx, Prefs.ENGINE, "");
+        startEngine(engine);
+    }
+
+    private void startEngine(String engine) {
+        final int gen = ++generation;
+        final String own = ctx.getPackageName();
+        usingBundled = own.equals(engine);
         TextToSpeech.OnInitListener l = status -> main.post(() -> {
+            if (gen != generation) return;
+            if (status != TextToSpeech.SUCCESS && !own.equals(engine)) {
+                // v0.3: no engine could start (for example a synthesizer that can't run before the first
+                // unlock). Use the eSpeak NG engine bundled in Nvidiator instead.
+                Log.w("Nvidiator", "TTS engine '" + engine + "' failed (" + status + "), using bundled eSpeak NG");
+                try { if (tts != null) tts.shutdown(); } catch (Exception ignored) {}
+                startEngine(own);
+                return;
+            }
             if (status == TextToSpeech.SUCCESS) {
                 ready = true;
                 tts.setAudioAttributes(new AudioAttributes.Builder()
@@ -62,6 +84,15 @@ public final class Speech {
             }
         });
         tts = engine.isEmpty() ? new TextToSpeech(ctx, l) : new TextToSpeech(ctx, l, engine);
+        if (!own.equals(engine)) {
+            // An engine that never answers is treated like one that failed.
+            main.postDelayed(() -> {
+                if (gen != generation || ready || failed) return;
+                Log.w("Nvidiator", "TTS engine '" + engine + "' did not start in 5 s, using bundled eSpeak NG");
+                try { if (tts != null) tts.shutdown(); } catch (Exception ignored) {}
+                startEngine(own);
+            }, 5000);
+        }
     }
 
     public void restart() {
@@ -164,6 +195,7 @@ public final class Speech {
     }
 
     public void shutdown() {
+        generation++;
         ready = false;
         if (tts != null) {
             try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}

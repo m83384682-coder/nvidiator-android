@@ -57,5 +57,71 @@ class InputGesture(baseObject.AutoPropertyObject):
 		pass
 
 
-#: NVDA's input manager. Nvidiator routes gestures itself, so there is none.
-manager = None
+class InputManager(baseObject.AutoPropertyObject):
+	"""NVDA's input manager. Gestures that reach add-ons go through executeGesture, so add-ons that
+	wrap InputManager.executeGesture (wordNav, Advanced Audio Themes) see them as on Windows.
+	Raises NoInputGestureAction when no add-on script handles the gesture."""
+
+	def __init__(self):
+		super().__init__()
+		self.loggingRemoteMode = False
+		self._captureFunc = None
+		self.isInputHelpActive = False
+		self.lastModifierWasInSayAll = False
+
+	def executeGesture(self, gesture):
+		if self._captureFunc:
+			try:
+				if self._captureFunc(gesture) is False:
+					return
+			except Exception:
+				pass
+		import addonHandler
+
+		if not addonHandler._runAddonScript(gesture):
+			raise NoInputGestureAction
+
+	def getInputGestureNames(self, gesture):
+		return [gesture.displayName]
+
+	def emulateGesture(self, gesture):
+		return self.executeGesture(gesture)
+
+	def _get_userGestureMap(self):
+		return _GestureMap()
+
+	@property
+	def localeGestureMap(self):
+		return _GestureMap()
+
+
+class _GestureMap:
+	def __init__(self):
+		self._map = {}
+
+	def add(self, gesture, module, className, script, replace=False):
+		self._map.setdefault(normalizeGestureIdentifier(gesture), []).append((module, className, script))
+
+	def remove(self, gesture, module, className, script):
+		pass
+
+	def getScriptsForGesture(self, gesture):
+		return iter(self._map.get(normalizeGestureIdentifier(gesture), ()))
+
+	def getScriptsForAllGestures(self):
+		return iter(())
+
+	def __iter__(self):
+		return iter(())
+
+	def save(self):
+		pass
+
+
+#: NVDA's input manager.
+manager = InputManager()
+
+from extensionPoints import Decider as _Decider  # noqa: E402
+
+#: As in NVDA: handlers get gesture=; any handler returning False stops the gesture's script.
+decide_executeGesture = _Decider()

@@ -58,7 +58,7 @@ public final class GestureMap {
             "next", "previous", "up", "down", "activate", "current", "focus", "title", "readWindow",
             "sayAll", "stop", "nextWord", "previousWord", "spell", "clipboard", "sleepMode", "touchMode", "ringNext", "ringPrevious",
             "ringUp", "ringDown", "clearEdit", "paste", "copy", "cut", "selectAll", "scrollForward",
-            "scrollBackward", "autoScroll", "tapInterrupt", "menu", "settings", "inputGestures", "addonStore",
+            "scrollBackward", "autoScroll", "wrapNext", "tapInterrupt", "menu", "settings", "inputGestures", "addonStore",
             "console", "speechViewer", "speechMode", "symbolLevel", "typedChars", "typedWords", "sayCap",
             "time", "battery", "inputHelp", "back", "home", "recents", "notifications", "quickSettings",
             "quit", NONE,

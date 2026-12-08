@@ -17,7 +17,19 @@ def init(appDir: str, lang: str) -> str:
 	NVDA locale actually used, e.g. 'ur' for an Android language of 'ur_PK'."""
 	global _ready
 	os.environ["NVIDIATOR_APPDIR"] = appDir
+	from nvidiator import winStubs
+
+	winStubs.install()  # placeholders for NVDA's Windows-only modules, for add-ons
 	import globalVars
+
+	try:
+		from nvidiator import addonCompat
+
+		addonCompat.install()  # fixes for add-ons that assume Windows in one place
+	except Exception:
+		import traceback
+
+		traceback.print_exc()
 
 	globalVars.appDir = appDir
 	import languageHandler

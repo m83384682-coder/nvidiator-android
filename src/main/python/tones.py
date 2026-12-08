@@ -12,3 +12,17 @@ def beep(hz, length, left=50, right=50, isSpeechBeepCommand=False, **kwargs):
 	if not decide_beep.decide(hz=hz, length=length, left=left, right=right, isSpeechBeepCommand=isSpeechBeepCommand):
 		return
 	_a.tones.beep(hz, length, left, right)
+
+
+#: NVDA's tone sample rate; add-ons open their own WavePlayers at it.
+SAMPLE_RATE = 44100
+#: NVDA's tone player; on Android, tones play through Nvidiator's tone generator instead.
+player = None
+
+
+def initialize():
+	pass
+
+
+def terminate():
+	pass

@@ -7,3 +7,51 @@
 import os
 
 appDir = os.environ.get("NVIDIATOR_APPDIR", os.path.dirname(os.path.abspath(__file__)))
+
+
+class _AppArgs:
+	"""NVDA's command line options. Nvidiator is never started from a command line."""
+
+	secure = False
+	disableAddons = False
+	launcher = False
+	minimal = False
+	quit = False
+	check_running = False
+	logFileName = ""
+	logLevel = 0
+	configPath = ""
+	language = "en"
+	noLogging = False
+	debugLogging = False
+	changeScreenReaderFlag = True
+	easeOfAccess = False
+	createPortable = False
+	createPortableSilent = False
+	install = False
+	installSilent = False
+	servicePipeName = None
+	portablePath = None
+
+
+appArgs = _AppArgs()
+unknownAppArgs = []
+appPid = 0
+startTime = 0
+exitCode = 0
+focusDifferenceLevel = None
+focusAncestors = []
+focusObject = None
+foregroundObject = None
+mouseObject = None
+navigatorObject = None
+reviewPosition = None
+reviewPositionObj = None
+lastProgressValue = 0
+mouseOldX = None
+mouseOldY = None
+settingsRing = None
+speechDictionaryProcessing = True
+
+desktopObject = None
+currentURL = ""

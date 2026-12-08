@@ -134,14 +134,49 @@ public class NvidiatorService extends AccessibilityService {
                     | AccessibilityServiceInfo.FLAG_REQUEST_2_FINGER_PASSTHROUGH;
             setServiceInfo(info);
         }
-        speech = new Speech(this);
-        speech.setCallback(new Speech.UtteranceCallback() {
-            @Override public void onStart(String id) { onUtteranceStart(id); }
-            @Override public void onDone(String id) { onUtteranceDone(id); }
-        });
+        // v0.3: NVDA's translated messages from the last unlocked start, so the locked phone speaks them too.
+        NvdaPy.loadMessageCache(this);
+        if (starText == null) starText = NvdaPy.cachedStar();
+        lockedBoot = !Prefs.userUnlocked(this);
+        speech = newSpeech();
         Sounds.play("start");
         speech.start(this::onSpeechReady);
         registerV02Receivers();
+        if (lockedBoot) {
+            // v0.3 direct boot: before the first unlock only the core runs (lock screen, PIN pad, emergency
+            // calls). Python, NVDA's modules and add-ons start once the phone is unlocked.
+            Log.i(TAG, "Started before first unlock: core screen reader only");
+            registerUnlockReceiver();
+        } else {
+            startFullStack();
+        }
+        // Safety net: if no speech engine ever starts, turn ourselves off so touch works normally again.
+        main.postDelayed(() -> {
+            if (speech != null && !speech.ready()) {
+                Log.e(TAG, "No speech after 15 s, turning off so the phone stays usable");
+                Sounds.play("error");
+                main.postDelayed(this::disableSelfSafely, 1500);
+            }
+        }, 15000);
+    }
+
+    private boolean lockedBoot = false;
+    private boolean fullStackStarted = false;
+    private BroadcastReceiver unlockReceiver;
+
+    private Speech newSpeech() {
+        Speech sp = new Speech(this);
+        sp.setCallback(new Speech.UtteranceCallback() {
+            @Override public void onStart(String id) { onUtteranceStart(id); }
+            @Override public void onDone(String id) { onUtteranceDone(id); }
+        });
+        return sp;
+    }
+
+    /** NVDA's Python modules, the welcome dialog and add-ons. Needs the phone to have been unlocked once. */
+    private void startFullStack() {
+        if (fullStackStarted) return;
+        fullStackStarted = true;
         // NVDA's Python modules start in the background; plain speech works until they are ready.
         pyThread.execute(() -> {
             boolean ok = NvdaPy.ensure(this);
@@ -153,6 +188,7 @@ public class NvidiatorService extends AccessibilityService {
                     // v0.2: NVDA's welcome dialog, on first run (and later only if its checkbox is ticked).
                     if (!Prefs.b(this, Prefs.WELCOME_DONE, false) || Prefs.showWelcome(this)) {
                         main.postDelayed(() -> {
+                            if (isLocked()) return;
                             try { openActivity(WelcomeActivity.class); } catch (Throwable t) { Log.w(TAG, "welcome", t); }
                         }, 1500);
                     }
@@ -166,14 +202,45 @@ public class NvidiatorService extends AccessibilityService {
                 }
             });
         });
-        // Safety net: if no speech engine ever starts, turn ourselves off so touch works normally again.
-        main.postDelayed(() -> {
-            if (speech != null && !speech.ready()) {
-                Log.e(TAG, "No speech after 15 s, turning off so the phone stays usable");
-                Sounds.play("error");
-                main.postDelayed(this::disableSelfSafely, 1500);
-            }
-        }, 15000);
+    }
+
+    private void registerUnlockReceiver() {
+        unlockReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { main.post(() -> onUserUnlocked()); }
+        };
+        try {
+            // ACTION_USER_UNLOCKED is a protected system broadcast.
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlockReceiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED), Context.RECEIVER_EXPORTED);
+            else registerReceiver(unlockReceiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
+        } catch (Throwable t) { Log.w(TAG, "unlock receiver", t); }
+        // In case the unlock happened between our start and the registration.
+        main.postDelayed(() -> { if (Prefs.userUnlocked(this)) onUserUnlocked(); }, 2000);
+    }
+
+    /** v0.3: first unlock after a restart: start the full screen reader and hand speech over without a gap. */
+    private void onUserUnlocked() {
+        if (!lockedBoot) return;
+        lockedBoot = false;
+        if (unlockReceiver != null) { try { unregisterReceiver(unlockReceiver); } catch (Throwable ignored) {} unlockReceiver = null; }
+        Prefs.storageContext(this);
+        startFullStack();
+        // The locked phone may have used the bundled eSpeak NG. Start the phone's own synthesizer next to it,
+        // and switch only when it is ready and the current utterance has finished, so nothing is cut off.
+        final Speech next = newSpeech();
+        next.start(() -> main.post(() -> handOverSpeech(next, 0)));
+    }
+
+    private void handOverSpeech(Speech next, int waited) {
+        if (speech == null || next == null) return;
+        if (!next.ready() || next.failed()) { next.shutdown(); return; }   // keep the engine that works
+        if (speech.isSpeaking() && waited < 4000) {
+            main.postDelayed(() -> handOverSpeech(next, waited + 100), 100);
+            return;
+        }
+        Speech old = speech;
+        speech = next;
+        old.shutdown();
+        Log.i(TAG, "Speech handed over to the phone's synthesizer after unlock");
     }
 
     private void onSpeechReady() {
@@ -217,6 +284,7 @@ public class NvidiatorService extends AccessibilityService {
 
     private void shutdown() {
         unregisterV02Receivers();
+        if (unlockReceiver != null) { try { unregisterReceiver(unlockReceiver); } catch (Throwable ignored) {} unlockReceiver = null; }
         main.removeCallbacks(holdCheck);
         try { Addons.stop(); } catch (Throwable ignored) {}
         if (instance == this) {
@@ -386,6 +454,7 @@ public class NvidiatorService extends AccessibilityService {
     private void handleEvent(AccessibilityEvent e) {
         if (speech == null) return;
         int type = e.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) onScrollEventForWait(e);
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null
                 && !"com.android.systemui".contentEquals(e.getPackageName())) {
             activePkg = e.getPackageName().toString();
@@ -594,11 +663,21 @@ public class NvidiatorService extends AccessibilityService {
         if (from < 0) return;
         if (e.isPassword()) {
             lastPasswordEvent = SystemClock.uptimeMillis();
-            // The lock screen's PIN view sends a second event (1 removed, 1 added) when a digit it showed
-            // turns into a dot; that is not a new character, so only plain additions speak.
-            // If the fallback star already spoke for this key press, don't speak a second one.
+            if (!Prefs.typedChars(this)) return;
+            // v0.3 PIN input: speak what Android itself reports for the typed character (the digit when
+            // Android shows it, otherwise its dot or star), straight away. Our own star is only a fallback
+            // for a key press Android says nothing about.
             if (pinStarSpokenAt > 0 && lastPasswordEvent - pinStarSpokenAt < 1500) { pinStarSpokenAt = 0; return; }
-            if (added > 0 && removed == 0 && Prefs.typedChars(this)) speakStar();
+            pinPressPending = 0;
+            if (added > 0 && removed == 0) {
+                String ch = (added == 1 && from + 1 <= text.length()) ? text.substring(from, from + 1) : "";
+                if (!ch.trim().isEmpty()) speakPasswordChar(ch); else speakStar();
+            } else if (added == 0 && removed == 1 && from + 1 <= before.length()) {
+                String gone = before.substring(from, from + 1);
+                if (!gone.trim().isEmpty()) speakPasswordChar(gone);
+            }
+            // The lock screen's PIN view sends a second event (1 removed, 1 added) when a digit it showed
+            // turns into a dot; that is not a new character, so it stays silent.
             return;
         }
         if (Prefs.interruptTyped(this) && added > 0 && speech != null && !sayAllActive) speech.cancel();
@@ -629,6 +708,20 @@ public class NvidiatorService extends AccessibilityService {
     private void speakChar(String c) {
         String s = NvdaPy.ready() ? NvdaPy.speakCharacter(c) : c;
         if (speech != null) speech.speakCharacter(c, s, true); else speakRaw(s == null ? c : s, true);
+    }
+
+    private final Map<String, String> pinCharCache = new java.util.HashMap<>();
+    private long pinPressPending = 0;
+
+    /** v0.3: a password character as Android reported it, spoken with NVDA's character names, cached per character. */
+    private void speakPasswordChar(String c) {
+        String sp = pinCharCache.get(c);
+        if (sp == null) {
+            sp = NvdaPy.ready() ? NvdaPy.speakCharacter(c) : NvdaPy.cachedChar(c);
+            if (sp == null || sp.trim().isEmpty()) sp = c;
+            if (NvdaPy.ready()) pinCharCache.put(c, sp);
+        }
+        if (speech != null) speech.speakCharacter(c, sp, true); else speakRaw(sp, true);
     }
 
     /** NVDA's typed-character echo for a password character, without a Python call per key. */
@@ -791,21 +884,71 @@ public class NvidiatorService extends AccessibilityService {
         if (allowAutoScroll && autoScroll(stops, idx, next, dir)) return;
         if (next < 0 || next >= stops.size()) {
             // At the edge, try to scroll the list the navigator is in, then try again.
-            if (idx >= 0 && scrollContaining(stops.get(idx), dir)) {
-                main.postDelayed(() -> {
-                    AccessibilityNodeInfo r = navRoot();
-                    List<AccessibilityNodeInfo> s2 = Nodes.stops(r);
-                    int i2 = navigator == null ? -1 : s2.indexOf(navigator);
-                    int n2 = i2 + dir;
-                    if (i2 >= 0 && n2 >= 0 && n2 < s2.size()) setNavigator(s2.get(n2), true, true);
-                    else speak(dir > 0 ? m("noNext", "No next") : m("noPrevious", "No previous"));
-                }, 350);
-                return;
+            if (idx >= 0) {
+                AccessibilityNodeInfo list = scrollableAncestor(stops.get(idx));
+                if (list != null && list.performAction(dir > 0 ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+                    whenScrolled(list, () -> {
+                        AccessibilityNodeInfo r = navRoot();
+                        List<AccessibilityNodeInfo> s2 = Nodes.stops(r);
+                        int i2 = navigator == null ? -1 : s2.indexOf(navigator);
+                        int n2 = i2 + dir;
+                        if (i2 >= 0 && n2 >= 0 && n2 < s2.size()) setNavigator(s2.get(n2), true, true);
+                        else edgeOrNoNext(s2, i2, dir);
+                    });
+                    return;
+                }
             }
-            speak(dir > 0 ? m("noNext", "No next") : m("noPrevious", "No previous"));
+            edgeOrNoNext(stops, idx, dir);
             return;
         }
         setNavigator(stops.get(next), true, true);
+    }
+
+    /** v0.3: at the end of the window, go to the next element (into the web page, or wrap) when that option is on. */
+    private void edgeOrNoNext(List<AccessibilityNodeInfo> stops, int idx, int dir) {
+        boolean[] web = new boolean[stops.size()];
+        for (int i = 0; i < web.length; i++) web[i] = Nodes.inWebView(stops.get(i));
+        int ws = FlowLogic.firstFlagged(web, 1), we = FlowLogic.firstFlagged(web, -1);
+        int t = FlowLogic.edgeTarget(stops.size(), idx, dir, Prefs.wrapNext(this), ws, we);
+        if (t >= 0) {
+            setNavigator(stops.get(t), true, true);
+            return;
+        }
+        speak(dir > 0 ? m("noNext", "No next") : m("noPrevious", "No previous"));
+    }
+
+    // v0.3 faster scrolling: act on the list's own "scrolled" event instead of a fixed 350 ms wait.
+    private AccessibilityNodeInfo scrollWaitList;
+    private Runnable scrollWaitAction;
+    private final Runnable scrollWaitTimeout = () -> fireScrollWait();
+
+    private void whenScrolled(AccessibilityNodeInfo list, Runnable action) {
+        main.removeCallbacks(scrollWaitTimeout);
+        scrollWaitList = list;
+        scrollWaitAction = action;
+        main.postDelayed(scrollWaitTimeout, 350);   // fallback for lists that send no scroll event
+    }
+
+    private void fireScrollWait() {
+        main.removeCallbacks(scrollWaitTimeout);
+        Runnable a = scrollWaitAction;
+        AccessibilityNodeInfo l = scrollWaitList;
+        scrollWaitAction = null;
+        scrollWaitList = null;
+        if (l != null) l.refresh();
+        if (a != null) a.run();
+    }
+
+    /** Called for scroll and content events: when the list we scrolled reports it moved, continue at once. */
+    private void onScrollEventForWait(AccessibilityEvent e) {
+        if (scrollWaitAction == null) return;
+        AccessibilityNodeInfo src = e.getSource();
+        if (src == null) return;
+        boolean scrolled = e.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED;
+        if (!src.equals(scrollWaitList) && !(scrolled && isInside(src, scrollWaitList))) return;
+        // A short settle lets the list finish laying out the new items (RecyclerView binds them in one frame).
+        main.removeCallbacks(scrollWaitTimeout);
+        main.postDelayed(scrollWaitTimeout, 40);
     }
 
     private boolean scrollContaining(AccessibilityNodeInfo n, int dir) {
@@ -1031,6 +1174,7 @@ public class NvidiatorService extends AccessibilityService {
         commands.put("scrollForward", new Cmd(getString(R.string.cmd_scroll_forward), () -> scrollCmd(1)));
         commands.put("scrollBackward", new Cmd(getString(R.string.cmd_scroll_backward), () -> scrollCmd(-1)));
         commands.put("autoScroll", new Cmd(getString(R.string.cmd_auto_scroll), () -> toggle(Prefs.AUTO_SCROLL, true, R.string.auto_scroll_on, R.string.auto_scroll_off)));
+        commands.put("wrapNext", new Cmd(getString(R.string.cmd_wrap_next), () -> toggle(Prefs.WRAP_NEXT, true, R.string.wrap_next_on, R.string.wrap_next_off)));
         commands.put("tapInterrupt", new Cmd(getString(R.string.cmd_tap_interrupt), () -> toggle(Prefs.TAP_INTERRUPT, true, R.string.tap_interrupt_on, R.string.tap_interrupt_off)));
         commands.put("sayCap", new Cmd(getString(R.string.cmd_say_cap), () -> toggle(Prefs.SAY_CAP, false, R.string.say_cap_on, R.string.say_cap_off)));
         commands.put("inputGestures", new Cmd(getString(R.string.cmd_input_gestures), () -> openActivity(InputGesturesActivity.class)));
@@ -1095,13 +1239,16 @@ public class NvidiatorService extends AccessibilityService {
             // event follows the press, speak NVDA's star for it.
             // The press itself is never delayed or repeated: the click below runs at once, and this
             // only schedules a light check that speaks at most one star per press.
+            // v0.3: the fallback waits 180 ms instead of 300, and only speaks if Android said nothing.
             final long pressed = SystemClock.uptimeMillis();
+            pinPressPending = pressed;
             main.postDelayed(() -> {
-                if (lastPasswordEvent < pressed && Prefs.typedChars(this)) {
+                if (pinPressPending == pressed && lastPasswordEvent < pressed && Prefs.typedChars(this)) {
                     pinStarSpokenAt = SystemClock.uptimeMillis();
                     speakStar();
                 }
-            }, 300);
+                if (pinPressPending == pressed) pinPressPending = 0;
+            }, 180);
         }
         if (!n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             AccessibilityNodeInfo p = n.getParent();
@@ -1469,6 +1616,11 @@ public class NvidiatorService extends AccessibilityService {
     }
 
     void openActivity(Class<?> cls) {
+        if (!Prefs.userUnlocked(this) && cls != NvdaMenuActivity.class) {
+            // v0.3 direct boot: only the NVDA menu (with Exit) is available before the first unlock.
+            Sounds.play("error");
+            return;
+        }
         Intent i = new Intent(this, cls);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         try { startActivity(i); } catch (Throwable t) { Log.w(TAG, "open " + cls.getSimpleName(), t); Sounds.play("error"); }
@@ -1523,7 +1675,7 @@ public class NvidiatorService extends AccessibilityService {
         for (AccessibilityNodeInfo b : beforeNodes) before.add(signature(b));
         int navIndex = beforeNodes.indexOf(cur);
         if (!list.performAction(dir > 0 ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return false;
-        main.postDelayed(() -> {
+        whenScrolled(list, () -> {
             list.refresh();
             List<AccessibilityNodeInfo> afterNodes = itemsIn(list);
             List<String> after = new ArrayList<>();
@@ -1531,7 +1683,7 @@ public class NvidiatorService extends AccessibilityService {
             int pick = FlowLogic.pickAfterScroll(before, after, navIndex, dir);
             if (pick >= 0 && pick < afterNodes.size()) setNavigator(afterNodes.get(pick), true, true);
             else moveInFlow(dir, false);
-        }, 350);
+        });
         return true;
     }
 
@@ -1928,6 +2080,12 @@ public class NvidiatorService extends AccessibilityService {
     public String pySpeechMode() { return Prefs.speechMode(this); }
     public void pyBeep(float hz, int length, int left, int right) { Tones.beep(hz, length, left, right); }
     public void pyPlaySound(String name) { main.post(() -> Sounds.play(name)); }
+    // nvwave.WavePlayer for add-ons: raw PCM through PcmPlayer.
+    public int pyPcmOpen(int channels, int rate, int bits) { return PcmPlayer.open(channels, rate, bits); }
+    public boolean pyPcmFeed(int handle, byte[] data) { return PcmPlayer.feed(handle, data); }
+    public void pyPcmStop(int handle) { PcmPlayer.stop(handle); }
+    public void pyPcmClose(int handle) { PcmPlayer.close(handle); }
+    public void pyPcmSetVolume(int handle, float volume) { PcmPlayer.setVolume(handle, volume); }
 
     public String pyGetClip() {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1943,6 +2101,203 @@ public class NvidiatorService extends AccessibilityService {
         if (cm == null) return false;
         main.post(() -> cm.setPrimaryClip(ClipData.newPlainText("Nvidiator", text)));
         return true;
+    }
+
+    // ---- v0.3 run5: the rest of androidApi's Java side (add-ons that click, read nodes, restart NVDA)
+
+    public String pyNodeJson(AccessibilityNodeInfo n) {
+        if (n == null) return "{}";
+        try {
+            org.json.JSONObject o = Nodes.toJson(n);
+            android.graphics.Rect r = new android.graphics.Rect();
+            n.getBoundsInScreen(r);
+            o.put("bounds", new JSONArray().put(r.left).put(r.top).put(r.width()).put(r.height()));
+            return o.toString();
+        } catch (Throwable t) { return "{}"; }
+    }
+
+    public boolean pyDoAction(AccessibilityNodeInfo n, String action) {
+        if (n == null) return false;
+        switch (action) {
+            case "longClick": return n.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
+            case "focus": return n.performAction(AccessibilityNodeInfo.ACTION_FOCUS) || n.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+            case "scrollForward": return n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            case "scrollBackward": return n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            default:
+                if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                AccessibilityNodeInfo p = n.getParent();
+                for (int i = 0; i < 5 && p != null; i++) {
+                    if (p.isClickable() && p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                    p = p.getParent();
+                }
+                android.graphics.Rect r = new android.graphics.Rect();
+                n.getBoundsInScreen(r);
+                return !r.isEmpty() && pyTap(r.centerX(), r.centerY(), false);
+        }
+    }
+
+    public boolean pyTap(int x, int y, boolean longPress) {
+        if (x < 0 || y < 0) return false;
+        try {
+            android.graphics.Path p = new android.graphics.Path();
+            p.moveTo(x, y);
+            android.accessibilityservice.GestureDescription g = new android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, longPress ? 700 : 60))
+                    .build();
+            main.post(() -> dispatchGesture(g, null, null));
+            return true;
+        } catch (Throwable t) { Log.w(TAG, "tap", t); return false; }
+    }
+
+    public String pyScreenSize() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
+            if (Build.VERSION.SDK_INT >= 30 && wm != null) {
+                android.graphics.Rect b = wm.getMaximumWindowMetrics().getBounds();
+                return b.width() + "," + b.height();
+            }
+        } catch (Throwable ignored) { }
+        return dm.widthPixels + "," + dm.heightPixels;
+    }
+
+    public boolean pyRunCommand(String id) {
+        ensureCommands();
+        if (!commands.containsKey(id)) return false;
+        main.post(() -> run(id));
+        return true;
+    }
+
+    public void pyRequestRestart() { main.post(this::restartNvda); }
+
+    public String pyBattery() {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) return "0,0";
+        int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        int pct = scale > 0 ? Math.round(level * 100f / scale) : level;
+        return pct + "," + (b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 ? "1" : "0");
+    }
+
+    public String pyLanguageName(String lang) {
+        try {
+            java.util.Locale l = java.util.Locale.forLanguageTag(lang.replace('_', '-'));
+            String d = l.getDisplayName(l);
+            return d == null || d.isEmpty() || d.equals(lang) ? "" : d;
+        } catch (Throwable t) { return ""; }
+    }
+
+    public boolean pyIsLocked() { return isLocked(); }
+
+    public boolean pyOpenUrl(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
+    public void pySetSpeechMode(String mode) {
+        Prefs.put(this, Prefs.SPEECH_MODE, mode);
+    }
+
+    public boolean pyShowText(String title, String text) {
+        if (isLocked()) return false;
+        Intent i = new Intent(this, AboutActivity.class);
+        i.putExtra("showTitle", title).putExtra("showText", text);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(i); return true; } catch (Throwable t) { return false; }
+    }
+
+    public String pyGetSpeechParam(String key) {
+        switch (key) {
+            case "rate": return String.valueOf(Prefs.rate(this));
+            case "pitch": return String.valueOf(Prefs.pitch(this));
+            case "volume": return String.valueOf(Prefs.volume(this));
+            case "voice": return Prefs.s(this, Prefs.ENGINE, "");
+            default: return "";
+        }
+    }
+
+    public void pySetSpeechParam(String key, int value) {
+        int v = Math.max(0, Math.min(100, value));
+        if ("rate".equals(key)) Prefs.put(this, Prefs.RATE, v);
+        else if ("pitch".equals(key)) Prefs.put(this, Prefs.PITCH, v);
+        else if ("volume".equals(key)) Prefs.put(this, Prefs.VOLUME, v);
+        else return;
+        reloadSettings();
+    }
+
+    /** Keyboard key names from keyboardHandler ("enter", "backspace", "tab"...), as accessibility actions where Android has one. */
+    public boolean pySendKey(String name) {
+        String k = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        switch (k) {
+            case "escape": return performGlobalAction(GLOBAL_ACTION_BACK);
+            case "windows": case "home": return performGlobalAction(GLOBAL_ACTION_HOME);
+            case "enter": {
+                AccessibilityNodeInfo e = focusedEditable();
+                if (e != null && Build.VERSION.SDK_INT >= 30) return e.performAction(android.R.id.accessibilityActionImeEnter);
+                return navigator != null && navigator.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            }
+            case "backspace": {
+                AccessibilityNodeInfo e = focusedEditable();
+                if (e == null) return false;
+                CharSequence t = e.getText();
+                int end = e.getTextSelectionEnd();
+                if (t == null || end <= 0) return false;
+                String s = t.toString();
+                end = Math.min(end, s.length());
+                return setEditText(e, s.substring(0, end - 1) + s.substring(end), end - 1);
+            }
+            default: return false;
+        }
+    }
+
+    public boolean pyTypeText(String chars) {
+        AccessibilityNodeInfo e = focusedEditable();
+        if (e == null || chars == null) return false;
+        CharSequence t = e.getText();
+        String s = t == null || e.isShowingHintText() ? "" : t.toString();
+        int at = e.getTextSelectionEnd();
+        if (at < 0 || at > s.length()) at = s.length();
+        return setEditText(e, s.substring(0, at) + chars + s.substring(at), at + chars.length());
+    }
+
+    private boolean setEditText(AccessibilityNodeInfo e, String text, int caret) {
+        Bundle a = new Bundle();
+        a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        if (!e.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a)) return false;
+        Bundle s = new Bundle();
+        s.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret);
+        s.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret);
+        e.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, s);
+        return true;
+    }
+
+    /**
+     * NVDA's Restart: the exit sound, then the whole runtime again (add-ons stopped, NVDA's config and
+     * language reloaded, speech engine restarted, add-ons started), then the start sound. The service
+     * itself stays alive, so the TalkBack fallback, the volume keys and the 15-second auto-off keep working.
+     */
+    public void restartNvda() {
+        stopSayAll();
+        Sounds.play("exit");
+        pyThread.execute(() -> {
+            try { Addons.stop(); } catch (Throwable t) { Log.w(TAG, "restart: add-ons stop", t); }
+            try { NvdaPy.applyConfig(this); } catch (Throwable t) { Log.w(TAG, "restart: config", t); }
+            main.post(() -> {
+                gestureOverrides = null;
+                starText = null;
+                if (speech != null) speech.restart();
+                pyThread.execute(() -> {
+                    JSONArray failed = Addons.start(this);
+                    main.postDelayed(() -> {
+                        Sounds.play("start");
+                        reportAddonFailures(failed);
+                    }, 600);
+                });
+            });
+        });
     }
 
     public void reloadSettings() {

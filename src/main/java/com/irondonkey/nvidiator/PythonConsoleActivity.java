@@ -30,7 +30,7 @@ import java.util.concurrent.Executors;
 public class PythonConsoleActivity extends Activity {
     private static final ExecutorService py = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private TextView output, prompt;
+    private TextView prompt;
     private EditText input;
     private ScrollView scroller;
     private PyObject console;
@@ -43,20 +43,66 @@ public class PythonConsoleActivity extends Activity {
     public class Bridge {
         public void output(String data) {
             main.post(() -> {
-                output.append(data);
-                scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+                // v0.3: the echoed code is shown as one line by runInput; everything else goes into the
+                // list one line per item, so swiping reads the output line by line.
+                if (ConsoleFormat.isEcho(data)) return;
+                addOutput(data);
                 // Like NVDA's console, speak what the code printed (not the echoed input).
-                if (!data.startsWith(">>> ") && !data.startsWith("... ")) {
-                    pendingSpeech.append(data);
-                    main.removeCallbacks(flushSpeech);
-                    main.postDelayed(flushSpeech, 60);
-                }
+                pendingSpeech.append(data);
+                main.removeCallbacks(flushSpeech);
+                main.postDelayed(flushSpeech, 60);
             });
         }
 
         public void setPrompt(String p) { main.post(() -> prompt.setText(p)); }
 
         public void close() { main.post(PythonConsoleActivity.this::finish); }
+    }
+
+    private LinearLayout lines;
+    private TextView partialLine;
+    private final ConsoleFormat.LineSplitter splitter = new ConsoleFormat.LineSplitter();
+    private static final int MAX_LINES = 1500;
+
+    private TextView newLine(String text, boolean code) {
+        TextView tv = new TextView(this);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextColor(code ? Ui.DIM : Ui.FG);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTextIsSelectable(true);
+        tv.setText(text.isEmpty() ? " " : text);
+        if (text.isEmpty()) tv.setContentDescription(UiText.get(this, "blank"));
+        lines.addView(tv);
+        while (lines.getChildCount() > MAX_LINES) lines.removeViewAt(0);
+        scroller.post(() -> scroller.fullScroll(View.FOCUS_DOWN));
+        return tv;
+    }
+
+    /** Adds console output: each finished line becomes its own item; a partial line keeps growing. */
+    private void addOutput(String data) {
+        List<String> done = splitter.feed(data);
+        for (String l : done) {
+            if (partialLine != null) { partialLine.setText(l.isEmpty() ? " " : l); partialLine.setContentDescription(null); partialLine = null; }
+            else newLine(l, false);
+        }
+        String pend = splitter.pending();
+        if (!pend.isEmpty()) {
+            if (partialLine == null) partialLine = newLine(pend, false);
+            else partialLine.setText(pend);
+        }
+    }
+
+    private void addCodeLine(String code) {
+        String rest = splitter.flush();
+        partialLine = null;
+        if (rest != null && lines.getChildCount() == 0) newLine(rest, false);
+        newLine(ConsoleFormat.codeLine(prompt.getText().toString(), code), true);
+    }
+
+    private void clearOutput() {
+        lines.removeAllViews();
+        partialLine = null;
+        splitter.flush();
     }
 
     private void rowButton(LinearLayout row, String label, View.OnClickListener l) {
@@ -76,7 +122,7 @@ public class PythonConsoleActivity extends Activity {
         if (s.isEmpty()) return;
         NvidiatorService svc = NvidiatorService.get();
         if (svc != null) svc.speak(s, false);
-        else output.announceForAccessibility(s);
+        else lines.announceForAccessibility(s);
     }
 
     @Override
@@ -92,13 +138,9 @@ public class PythonConsoleActivity extends Activity {
         Ui.heading(this, root, title, 22);
 
         scroller = new ScrollView(this);
-        output = new TextView(this);
-        output.setTypeface(Typeface.MONOSPACE);
-        output.setTextColor(Ui.FG);
-        output.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        output.setTextIsSelectable(true);
-        output.setContentDescription(null);
-        scroller.addView(output);
+        lines = new LinearLayout(this);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        scroller.addView(lines);
         root.addView(scroller, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         // v0.2: the code box is bigger and the buttons sit in two rows under it, so they stay on
         // screen with the keyboard open (the window resizes instead of hiding them).
@@ -132,14 +174,14 @@ public class PythonConsoleActivity extends Activity {
         rowButton(row1, getString(R.string.console_run), v -> runInput());
         rowButton(row1, getString(R.string.console_complete), v -> complete());
         rowButton(row1, getString(R.string.console_previous), v -> historyMove(-1));
-        rowButton(row2, getString(R.string.console_clear_output), v -> output.setText(""));
+        rowButton(row2, getString(R.string.console_clear_output), v -> clearOutput());
         rowButton(row2, UiText.get(this, "close"), v -> finish());
         setContentView(root);
 
-        output.setText(getString(R.string.console_loading) + "\n");
+        addOutput(getString(R.string.console_loading) + "\n");
         py.execute(() -> {
             if (!NvdaPy.ensure(this)) {
-                main.post(() -> output.append(getString(R.string.console_failed) + " " + NvdaPy.error() + "\n"));
+                main.post(() -> addOutput(getString(R.string.console_failed) + " " + NvdaPy.error() + "\n"));
                 return;
             }
             try {
@@ -147,12 +189,13 @@ public class PythonConsoleActivity extends Activity {
                 String banner = console.callAttr("initialize", new Bridge()).toString();
                 String prmpt = console.callAttr("getPrompt").toString();
                 main.post(() -> {
-                    output.setText(banner);
+                    clearOutput();
+                    addOutput(banner.endsWith("\n") ? banner : banner + "\n");
                     prompt.setText(prmpt);
                     input.requestFocus();
                 });
             } catch (Throwable t) {
-                main.post(() -> output.append(getString(R.string.console_failed) + " " + t + "\n"));
+                main.post(() -> addOutput(getString(R.string.console_failed) + " " + t + "\n"));
             }
         });
     }
@@ -182,6 +225,7 @@ public class PythonConsoleActivity extends Activity {
         if (console == null) return;
         final String code = input.getText().toString();
         input.setText("");
+        addCodeLine(code);
         if (!code.trim().isEmpty()) {
             history.add(code);
             if (history.size() > 200) history.remove(0);
@@ -191,7 +235,7 @@ public class PythonConsoleActivity extends Activity {
             try {
                 console.callAttr("pushBlock", code);
             } catch (Throwable t) {
-                main.post(() -> output.append(t + "\n"));
+                main.post(() -> addOutput(t + "\n"));
             }
         });
     }
@@ -209,7 +253,7 @@ public class PythonConsoleActivity extends Activity {
                         input.getText().insert(input.getSelectionStart(), add);
                         Ui.speak(add);
                     } else if (!all.isEmpty()) {
-                        output.append(all + "\n");
+                        addOutput(all + "\n");
                         Ui.speak(all.replace("\n", ", "));
                     }
                 });

@@ -141,12 +141,55 @@ public class SettingsActivity extends Activity {
         col = section(t("panelTouch"));
         check(col, t("touchTyping"), Prefs.LIFT_TO_TYPE, true);
         Ui.text(this, col, getString(R.string.note_touch_typing));
+        // Android-only options (our additions; NVDA has no equivalent wording).
+        check(col, getString(R.string.settings_wrap_next), Prefs.WRAP_NEXT, true);
+        Ui.text(this, col, getString(R.string.note_wrap_next));
+        check(col, getString(R.string.settings_auto_scroll), Prefs.AUTO_SCROLL, true);
+        check(col, getString(R.string.settings_tap_interrupt), Prefs.TAP_INTERRUPT, true);
+        check(col, getString(R.string.settings_lock_announce), Prefs.LOCK_ANNOUNCE, true);
+        check(col, getString(R.string.settings_clipboard_sounds), Prefs.CLIPBOARD_SOUNDS, true);
+        check(col, getString(R.string.settings_connection_sounds), Prefs.CONNECTION_SOUNDS, false);
 
         // TalkBack (our addition)
         col = section(getString(R.string.talkback_heading));
         Ui.text(this, col, getString(NvidiatorService.hasSecureSettings(this) ? R.string.talkback_switch_ready : R.string.talkback_switch_setup));
 
+        addAddonCategories();
         Ui.button(this, root, t("close"), v -> finish());
+    }
+
+    /** Settings panels of add-ons (NVDASettingsDialog.categoryClasses): extra categories that open in an add-on window. */
+    private void addAddonCategories() {
+        new Thread(() -> {
+            String json = null;
+            try {
+                if (NvdaPy.ready()) json = NvdaPy.module("wx._ui").callAttr("settingsCategories").toString();
+            } catch (Throwable ignored) { }
+            final String got = json;
+            runOnUiThread(() -> {
+                if (got == null || cats == null || isFinishing()) return;
+                try {
+                    org.json.JSONArray a = new org.json.JSONArray(got);
+                    for (int i = 0; i < a.length(); i++) {
+                        org.json.JSONArray c = a.optJSONArray(i);
+                        if (c == null) continue;
+                        final int index = c.optInt(0, i);
+                        final String title = c.optString(1, "");
+                        Ui.button(this, cats, title, v -> new Thread(() -> {
+                            String r;
+                            try { r = NvdaPy.module("wx._ui").callAttr("openSettingsPanel", index, title).toString(); }
+                            catch (Throwable e) { r = "{\"error\": \"" + getString(R.string.addon_settings_failed) + "\"}"; }
+                            if (r.startsWith("{")) {
+                                String msg;
+                                try { msg = new org.json.JSONObject(r).optString("error"); } catch (Throwable e) { msg = getString(R.string.addon_settings_failed); }
+                                final String m = msg;
+                                runOnUiThread(() -> android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show());
+                            }
+                        }).start());
+                    }
+                } catch (Throwable ignored) { }
+            });
+        }).start();
     }
 
     private LinearLayout root, cats, openSection;

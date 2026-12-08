@@ -54,7 +54,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 BROKEN_IMPORT = '''
 import globalPluginHandler
-import winUser  # Windows only
+import win32com.client  # Windows only, and Nvidiator has no placeholder for it
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
     pass
 '''
@@ -141,7 +141,7 @@ try:
     addonHandler.installBundle(makeBundle(tmp, "winonly", "Windows thing", BROKEN_IMPORT))
     failed = json.loads(addonHandler.restart())
     check("broken add-on reported", [f["summary"] for f in failed], ["Windows thing"])
-    check("plain reason", failed[0]["reason"], "It needs the winUser module, which only exists in NVDA on Windows.")
+    check("plain reason", failed[0]["reason"], "It needs the win32com module, which only exists in NVDA on Windows.")
     states = {a["name"]: a["status"] for a in json.loads(addonHandler.listAddons())}
     check("broken marked failed", states, {"hello": "enabled", "winonly": "failed"})
     check("good add-on still runs", addonHandler.executeGesture("kb:NVDA+shift+h"), True)

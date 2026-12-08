@@ -62,3 +62,43 @@ def getLanguage() -> str:
 # Make sure the builtins exist even before setLanguage is called, as NVDA modules use them at import.
 if not hasattr(builtins, "_"):
 	gettext.NullTranslations().install(names=["ngettext", "pgettext", "npgettext"])
+
+
+def installedTranslation():
+	"""The translation in use, as in NVDA (gettext translations object)."""
+	return _translations
+
+
+def getLanguageDescription(language: str):
+	"""The language's name in the current language, e.g. "fr_FR" -> "French (France)"."""
+	try:
+		from nvidiator import androidApi
+
+		desc = androidApi._svc().pyLanguageName(str(language))
+		if desc:
+			return str(desc)
+	except Exception:
+		pass
+	names = {"en": "English", "fr": "French", "de": "German", "es": "Spanish", "it": "Italian", "pt": "Portuguese",
+		"ru": "Russian", "zh": "Chinese", "ja": "Japanese", "ar": "Arabic", "hi": "Hindi", "nl": "Dutch",
+		"pl": "Polish", "tr": "Turkish", "ko": "Korean", "sv": "Swedish", "fa": "Persian", "uk": "Ukrainian"}
+	return names.get(language.split("_")[0].lower())
+
+
+def getAvailableLanguages(presentational: bool = False):
+	return [(l, getLanguageDescription(l) or l) for l in listAvailableLanguages()]
+
+
+def getWindowsLanguage():
+	return getLanguage()
+
+
+def isLanguageForced() -> bool:
+	return False
+
+
+def useImperialMeasurements() -> bool:
+	return getLanguage().lower() in ("en_us", "en_lr", "my")
+
+
+LCID_NONE = 0

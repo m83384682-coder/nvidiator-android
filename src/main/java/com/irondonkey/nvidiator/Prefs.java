@@ -54,9 +54,47 @@ public final class Prefs {
 
     private Prefs() {}
 
-    public static SharedPreferences get(Context c) {
-        return c.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    // v0.3: settings live in device-protected storage, so the screen reader can read them while the
+    // phone is locked, including right after a restart before the first unlock (direct boot).
+    public static final String WRAP_NEXT = "wrapNextElement";           // go to the next element at the end, default on
+    private static volatile Context storage;
+
+    public static Context storageContext(Context c) {
+        Context s = storage;
+        if (s != null) return s;
+        synchronized (Prefs.class) {
+            if (storage != null) return storage;
+            Context app = c.getApplicationContext();
+            if (app == null) app = c;
+            Context de = app.createDeviceProtectedStorageContext();
+            try {
+                android.os.UserManager um = (android.os.UserManager) app.getSystemService(Context.USER_SERVICE);
+                boolean unlocked = um == null || um.isUserUnlocked();
+                if (unlocked && !de.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("deMigrated", false)) {
+                    // Settings from 0.1 and 0.2 were in credential storage: move them once.
+                    de.moveSharedPreferencesFrom(app, FILE);
+                    de.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("deMigrated", true).apply();
+                }
+            } catch (Throwable t) {
+                android.util.Log.w("Nvidiator", "prefs migration", t);
+            }
+            storage = de;
+            return de;
+        }
     }
+
+    public static SharedPreferences get(Context c) {
+        return storageContext(c).getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    public static boolean userUnlocked(Context c) {
+        try {
+            android.os.UserManager um = (android.os.UserManager) c.getApplicationContext().getSystemService(Context.USER_SERVICE);
+            return um == null || um.isUserUnlocked();
+        } catch (Throwable t) { return true; }
+    }
+
+    public static boolean wrapNext(Context c) { return b(c, WRAP_NEXT, true); }
 
     public static int i(Context c, String key, int def) { return get(c).getInt(key, def); }
     public static boolean b(Context c, String key, boolean def) { return get(c).getBoolean(key, def); }

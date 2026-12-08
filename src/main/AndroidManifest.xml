@@ -28,7 +28,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".NvdaMenuActivity" android:exported="false"
+        <activity android:name=".NvdaMenuActivity" android:exported="false" android:directBootAware="true"
             android:excludeFromRecents="true" android:taskAffinity="com.irondonkey.nvidiator.menu"
             android:launchMode="standard" />
         <activity android:name=".SettingsActivity" android:exported="true" android:label="@string/settings_label" />
@@ -42,14 +42,35 @@
         <activity android:name=".InputGesturesActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AddonStoreActivity" android:exported="false" />
+        <activity android:name=".AddonUiActivity" android:exported="false" android:directBootAware="true"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WelcomeActivity" android:exported="false" />
+        <!-- wx file and folder dialogs for add-ons: Android's own file picker. -->
+        <activity android:name=".FilePickerActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" />
         <activity android:name=".ClipboardActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:noHistory="true"
             android:taskAffinity="com.irondonkey.nvidiator.clipboard" />
 
+        <!-- v0.3: eSpeak NG's Android engine (Reece H. Dunn and the eSpeak NG contributors, GPL v3+),
+             bundled as the voice for the locked phone, before the first unlock. -->
+        <service
+            android:name="com.reecedunn.espeak.TtsService"
+            android:label="@string/espeak_engine_label"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech.tts" android:resource="@xml/tts_engine" />
+        </service>
+
         <service
             android:name=".NvidiatorService"
+            android:directBootAware="true"
             android:exported="true"
             android:label="@string/service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

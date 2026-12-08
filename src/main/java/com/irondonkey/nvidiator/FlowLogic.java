@@ -64,4 +64,41 @@ public final class FlowLogic {
         }
         return -1;
     }
+
+    /**
+     * v0.3 "go to the next element when reaching the end of an element" (Android swipe / object
+     * navigation only). Called when a swipe has no next or previous item in the window.
+     *
+     * @param size number of items in the window
+     * @param idx the navigator's index, or -1
+     * @param dir 1 for next, -1 for previous
+     * @param wrap whether the option is on
+     * @param webStart index of the first item inside a web view in the window, or -1 when there is none
+     * @param webEnd index of the last item inside that web view, or -1
+     * @return the index to move to, or -1 to say "no next" / "no previous" as before
+     */
+    public static int edgeTarget(int size, int idx, int dir, boolean wrap, int webStart, int webEnd) {
+        if (!wrap || size <= 0) return -1;
+        boolean hasWeb = webStart >= 0 && webEnd >= webStart && webEnd < size;
+        boolean navInWeb = hasWeb && idx >= webStart && idx <= webEnd;
+        int t;
+        if (hasWeb && !navInWeb) {
+            // The end of a browser's own controls (Chrome's standard view): go into the web page.
+            t = dir > 0 ? webStart : webEnd;
+        } else if (navInWeb) {
+            // The end of a web page: wrap to its first (or last) item.
+            t = dir > 0 ? webStart : webEnd;
+        } else {
+            t = dir > 0 ? 0 : size - 1;
+        }
+        return t == idx ? -1 : t;
+    }
+
+    /** Index of the first (dir 1) or last (dir -1) true value, or -1. */
+    public static int firstFlagged(boolean[] flags, int dir) {
+        if (flags == null) return -1;
+        if (dir > 0) { for (int i = 0; i < flags.length; i++) if (flags[i]) return i; }
+        else { for (int i = flags.length - 1; i >= 0; i--) if (flags[i]) return i; }
+        return -1;
+    }
 }

@@ -13,6 +13,15 @@ public class AboutActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        String showText = getIntent().getStringExtra("showText");
+        if (showText != null) {
+            // ui.browseableMessage from NVDA code and add-ons: a title and selectable text.
+            String title = getIntent().getStringExtra("showTitle");
+            LinearLayout col = Ui.page(this, title == null || title.isEmpty() ? getString(R.string.app_name) : title);
+            Ui.text(this, col, showText).setTextIsSelectable(true);
+            Ui.button(this, col, UiText.get(this, "close"), v -> finish());
+            return;
+        }
         boolean license = getIntent().getBooleanExtra("license", false);
         if (license) {
             LinearLayout col = Ui.page(this, UiText.get(this, "menuLicense"));

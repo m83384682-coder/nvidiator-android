@@ -79,3 +79,53 @@ def queueEvent(eventName, obj, **kwargs):
 
 def isPendingEvents(eventName=None, obj=None):
 	return False
+
+
+WAS_GAIN_FOCUS_OBJ_ATTR_NAME = "wasGainFocusObj"
+
+
+def _getFocusLossCancellableSpeechCommand(obj, reason):
+	return None
+
+
+def _speechCommandBase():
+	from speech.commands import _CancellableSpeechCommand
+
+	return _CancellableSpeechCommand
+
+
+class FocusLossCancellableSpeechCommand(_speechCommandBase()):
+	"""NVDA's command that drops speech for an object once focus has moved on."""
+
+	def __init__(self, obj, reportDevInfo: bool = False):
+		self._obj = obj
+		super().__init__(reportDevInfo=reportDevInfo)
+
+	def _checkIfValid(self) -> bool:
+		import api
+
+		return api.getFocusObject() is self._obj
+
+	def _getDevInfo(self) -> str:
+		return ""
+
+	def isLastFocusObj(self):
+		import api
+
+		return api.getFocusObject() is self._obj
+
+	def previouslyHadFocus(self):
+		return getattr(self._obj, WAS_GAIN_FOCUS_OBJ_ATTR_NAME, False)
+
+	def isAncestorOfCurrentFocus(self):
+		return False
+
+	def isForegroundObject(self):
+		return False
+
+	def isMenuItemOfCurrentFocus(self):
+		return False
+
+
+def requestEvents(eventName=None, processId=None, windowClassName=None):
+	pass

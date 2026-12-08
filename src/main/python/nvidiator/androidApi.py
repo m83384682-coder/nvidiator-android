@@ -76,11 +76,31 @@ def describe(obj=None) -> str:
 
 
 def getClipData() -> str:
-	return str(_svc().pyGetClip() or "")
+	"""The clipboard's text, as NVDA's api.getClipData(). Raises OSError when there is none, like
+	NVDA does when the clipboard holds no text, so add-ons' own error handling still works."""
+	text = _svc().pyGetClip()
+	if text is None:
+		raise OSError("There is no text on the clipboard")
+	return str(text)
 
 
-def copyToClip(text: str) -> bool:
-	return bool(_svc().pyCopyToClip(str(text)))
+def copyToClip(text: str, notify: bool = False) -> bool:
+	"""Puts text on the clipboard, as NVDA's api.copyToClip. With notify, says "Copied to clipboard"
+	(or that it failed), as NVDA does."""
+	if not isinstance(text, str) or len(text) == 0:
+		return False
+	ok = bool(_svc().pyCopyToClip(text))
+	if notify:
+		try:
+			import ui
+
+			if ok:
+				ui.reportTextCopiedToClipboard(text)
+			else:
+				ui.message(_("Unable to copy"))
+		except Exception:
+			pass
+	return ok
 
 
 # --- speech ------------------------------------------------------------------------------
@@ -132,3 +152,35 @@ nvwave = types.SimpleNamespace(playWaveFile=_playWaveFile)
 def playFile(path: str) -> None:
 	"""Plays a .wav file from a path, e.g. a sound shipped inside an add-on."""
 	_svc().pyPlayFile(str(path))
+
+
+# --- runtime and commands ----------------------------------------------------------------
+
+
+def requestRestart() -> None:
+	"""Asks the service to restart the screen reader's runtime (Restart NVDA)."""
+	_svc().pyRequestRestart()
+
+
+def runCommand(name: str) -> bool:
+	"""Runs one of Nvidiator's own commands by name (e.g. "battery", "speechMode", "nvdaMenu")."""
+	return bool(_svc().pyRunCommand(str(name)))
+
+
+# --- acting on the screen, for add-ons that click --------------------------------------
+
+
+def tap(x: int, y: int, longPress: bool = False) -> bool:
+	"""Taps (or long-presses) the screen at x, y in screen pixels, with dispatchGesture."""
+	return bool(_svc().pyTap(int(x), int(y), bool(longPress)))
+
+
+def doAction(node, action: str = "click") -> bool:
+	"""Clicks (or long-clicks) an Android item with its accessibility action."""
+	return bool(_svc().pyDoAction(node, str(action)))
+
+
+def screenSize():
+	"""(width, height) of the screen in pixels."""
+	s = str(_svc().pyScreenSize() or "0,0").split(",")
+	return int(s[0]), int(s[1])

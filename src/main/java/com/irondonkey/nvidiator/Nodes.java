@@ -45,6 +45,27 @@ public final class Nodes {
     static String chromeRole(AccessibilityNodeInfo n) { return extra(n, "AccessibilityNodeInfo.chromeRole"); }
     static String roleDescription(AccessibilityNodeInfo n) { return extra(n, "AccessibilityNodeInfo.roleDescription"); }
 
+    /** v0.3: whether a node is a web view (Chrome's or the system WebView's document root). */
+    static boolean isWebView(AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        CharSequence c = n.getClassName();
+        if (c != null && "android.webkit.WebView".contentEquals(c)) return true;
+        String r = chromeRole(n);
+        return "rootWebArea".equals(r) || "webArea".equals(r);
+    }
+
+    /** v0.3: the web view a node is in, or null. */
+    static AccessibilityNodeInfo webViewOf(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo p = n;
+        for (int i = 0; i < 60 && p != null; i++) {
+            if (isWebView(p)) return p;
+            p = p.getParent();
+        }
+        return null;
+    }
+
+    static boolean inWebView(AccessibilityNodeInfo n) { return webViewOf(n) != null; }
+
     static boolean isActionable(AccessibilityNodeInfo n) {
         if (n.isClickable() || n.isLongClickable() || n.isCheckable() || n.isEditable()) return true;
         if (n.isFocusable() && !isContainer(n)) return true;
