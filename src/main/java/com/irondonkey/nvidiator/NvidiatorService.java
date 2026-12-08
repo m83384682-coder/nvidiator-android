@@ -128,6 +128,7 @@ public class NvidiatorService extends AccessibilityService {
     protected void onServiceConnected() {
         instance = this;
         Sounds.init(this);
+        Vibes.init(this);
         AccessibilityServiceInfo info = getServiceInfo();
         if (info != null && Build.VERSION.SDK_INT >= 30) {
             info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_MULTI_FINGER_GESTURES
@@ -526,6 +527,7 @@ public class NvidiatorService extends AccessibilityService {
     private void announce(AccessibilityNodeInfo n, boolean interrupt, String reason) {
         if (n == null) return;
         if (holdGuardActive() && n.equals(holdGuardNode)) return;
+        Vibes.buzz(Vibes.Kind.FOCUS);
         List<AccessibilityNodeInfo> now = Prefs.reportContainers(this) ? Nodes.containers(n) : new ArrayList<>();
         List<AccessibilityNodeInfo> entered = new ArrayList<>(), exited = new ArrayList<>();
         for (AccessibilityNodeInfo c : now) if (!lastContainers.contains(c)) entered.add(c);
@@ -584,6 +586,7 @@ public class NvidiatorService extends AccessibilityService {
         }
         if (sleeping()) return;
         if (SpeechViewerActivity.showing && isViewerEcho(e)) return;
+        if (AdSkipper.onEvent(this, e) && AdSkipper.announce(this)) speak(getString(R.string.ad_skipped), false);
         if (Addons.started()) {
             try { addonEventsFor(e); } catch (Throwable t) { Log.w(TAG, "add-on events", t); }
         }
@@ -1101,6 +1104,7 @@ public class NvidiatorService extends AccessibilityService {
             setNavigator(stops.get(t), true, true);
             return;
         }
+        Vibes.buzz(Vibes.Kind.EDGE);
         speak(dir > 0 ? m("noNext", "No next") : m("noPrevious", "No previous"));
     }
 
@@ -1928,6 +1932,7 @@ public class NvidiatorService extends AccessibilityService {
     private boolean handleGesture(int id) {
         String key = gestureKey(id);
         if (key == null) return false;
+        Vibes.buzz(Vibes.Kind.GESTURE);
         if (sayAllActive && !"swipeDownRight".equals(key)) stopSayAll();
         // Add-on scripts bound to this gesture run first, like NVDA's global plugins.
         Addons.GestureResult ar = Addons.gesture(Addons.tsIdentifier(key), GestureMap.gestureName(key));

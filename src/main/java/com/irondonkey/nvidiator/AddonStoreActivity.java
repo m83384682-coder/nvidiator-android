@@ -26,12 +26,51 @@ public class AddonStoreActivity extends Activity {
 
     private String t(String k) { return UiText.get(this, k); }
 
+    // ---- 1.0: Built-ins, add-ons that come with NVDroid and need no download. Each can be turned on or off here.
+    private void builtins(LinearLayout col) {
+        Ui.heading(this, col, getString(R.string.builtins_heading), 20);
+        Ui.heading(this, col, getString(R.string.vibes_name), 18);
+        Ui.text(this, col, getString(R.string.vibes_desc));
+        builtinCheck(col, getString(R.string.vibes_enable), Vibes.ENABLED, false);
+        builtinCheck(col, getString(R.string.vibes_focus), Vibes.ON_FOCUS, true);
+        builtinCheck(col, getString(R.string.vibes_gesture), Vibes.ON_GESTURE, true);
+        builtinCheck(col, getString(R.string.vibes_error), Vibes.ON_ERROR, true);
+        builtinCheck(col, getString(R.string.vibes_edge), Vibes.ON_EDGE, true);
+        final String[] levels = {getString(R.string.vibes_light), getString(R.string.vibes_medium), getString(R.string.vibes_strong)};
+        final android.widget.Button strength = Ui.button(this, col, "", null);
+        Runnable label = () -> strength.setText(getString(R.string.vibes_strength) + ": " + levels[Math.max(0, Math.min(2, Prefs.i(this, Vibes.STRENGTH, 1)))]);
+        label.run();
+        strength.setOnClickListener(v -> {
+            int next = (Prefs.i(this, Vibes.STRENGTH, 1) + 1) % 3;
+            Prefs.put(this, Vibes.STRENGTH, next);
+            label.run();
+            Ui.speak(levels[next]);
+            Vibes.buzz(Vibes.Kind.GESTURE);
+        });
+        Ui.heading(this, col, getString(R.string.adskip_name), 18);
+        Ui.text(this, col, getString(R.string.adskip_desc));
+        builtinCheck(col, getString(R.string.adskip_enable), AdSkipper.ENABLED, false);
+        builtinCheck(col, getString(R.string.adskip_announce), AdSkipper.ANNOUNCE, true);
+    }
+
+    private void builtinCheck(LinearLayout col, String label, String key, boolean def) {
+        android.widget.CheckBox cb = new android.widget.CheckBox(this);
+        cb.setText(label);
+        cb.setTextColor(Ui.FG);
+        cb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
+        cb.setMinHeight(Ui.dp(this, 48));
+        cb.setChecked(Prefs.b(this, key, def));
+        cb.setOnCheckedChangeListener((v, on) -> Prefs.put(this, key, on));
+        col.addView(cb);
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout col = Ui.page(this, t("addonStoreTitle"));
         Ui.text(this, col, getString(R.string.addon_not_supported));
         Ui.button(this, col, t("installExternal"), v -> chooseFile());
+        builtins(col);
         Ui.heading(this, col, t("installedAddons"), 20);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);

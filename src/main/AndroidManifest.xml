@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only adb can grant this; it lets the Exit menu switch straight to TalkBack. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"

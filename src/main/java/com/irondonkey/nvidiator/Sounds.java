@@ -69,6 +69,7 @@ public final class Sounds {
 
     /** Plays an NVDA sound by name, like nvwave.playWaveFile("waves\\start.wav"). */
     public static synchronized void play(String name) {
+        if ("error".equals(name)) Vibes.buzz(Vibes.Kind.ERROR);
         if (pool == null || app == null) return;
         if (!Prefs.sounds(app) && !"error".equals(name)) return;
         Integer id = ids.get(name);

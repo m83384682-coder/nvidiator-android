@@ -287,4 +287,21 @@
     <string name="addon_settings_failed">This add-on\'s settings couldn\'t be opened.</string>
     <string name="panel_notifications">Notification panel</string>
     <string name="panel_quick_settings">Quick settings</string>
+    <string name="ad_skipped">Ad skipped</string>
+    <string name="builtins_heading">Built-ins</string>
+    <string name="vibes_name">Vibes</string>
+    <string name="vibes_desc">Short vibrations as you use NVDroid: a tick when focus moves, a tap for gestures, a buzz for errors and a double pulse at the start or end of the screen.</string>
+    <string name="vibes_enable">Enable Vibes</string>
+    <string name="vibes_focus">Vibrate when focus moves</string>
+    <string name="vibes_gesture">Vibrate for gestures</string>
+    <string name="vibes_error">Vibrate for errors</string>
+    <string name="vibes_edge">Vibrate at the first or last item</string>
+    <string name="vibes_strength">Vibration strength</string>
+    <string name="vibes_light">light</string>
+    <string name="vibes_medium">medium</string>
+    <string name="vibes_strong">strong</string>
+    <string name="adskip_name">YouTube ad skipper</string>
+    <string name="adskip_desc">Presses YouTube\'s Skip button when an ad can be skipped. Only works in the YouTube app, and only on ads that YouTube lets you skip.</string>
+    <string name="adskip_enable">Skip YouTube ads automatically</string>
+    <string name="adskip_announce">Say \"Ad skipped\"</string>
 </resources>
